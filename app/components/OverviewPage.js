@@ -90,6 +90,14 @@ export default function OverviewPage({ onViewOrders, onOrderClick }) {
             fetch(finUrl).then(r => r.json()),
         ])
             .then(([dashData, fin]) => {
+                if (!dashData || dashData.error || !dashData.kpi) {
+                    console.error('Dashboard API error:', dashData?.error);
+                    dashData = null;
+                }
+                if (!fin || fin.error || !fin.summary) {
+                    console.error('Finance API error:', fin?.error);
+                    fin = null;
+                }
                 setData(dashData);
                 setFinData(fin);
                 setLoading(false);
@@ -101,6 +109,7 @@ export default function OverviewPage({ onViewOrders, onOrderClick }) {
 
     useEffect(() => {
         if (!data || !finData || !revenueChartRef.current) return;
+        if (!Array.isArray(data.monthlyRevenue) || !Array.isArray(finData.monthlyCashflow)) return;
         if (data.monthlyRevenue.length === 0 && finData.monthlyCashflow.length === 0) return;
 
         if (revenueInstance.current) revenueInstance.current.destroy();
@@ -193,7 +202,18 @@ export default function OverviewPage({ onViewOrders, onOrderClick }) {
         </div>
     );
 
-    if (!data || !finData) return <div className="page-content"><p>Gagal memuat data.</p></div>;
+    if (!data || !finData) return (
+        <div className="page-content">
+            <div className="card" style={{ padding: '2rem', textAlign: 'center' }}>
+                <span className="material-icons-round" style={{ fontSize: '2.5rem', color: '#f87171' }}>error_outline</span>
+                <h3 style={{ margin: '0.75rem 0 0.25rem' }}>Gagal memuat data ringkasan</h3>
+                <p style={{ opacity: 0.7, marginBottom: '1rem' }}>Terjadi kendala saat mengambil data dari server. Silakan coba lagi.</p>
+                <button className="btn btn-primary" onClick={fetchData}>
+                    <span className="material-icons-round">refresh</span> Muat Ulang
+                </button>
+            </div>
+        </div>
+    );
 
     const profit = (data.kpi.totalIn || finData.summary.totalIn) - (data.kpi.totalOut || finData.summary.totalOut);
     const totalIn = data.kpi.totalIn || finData.summary.totalIn;
