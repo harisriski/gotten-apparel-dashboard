@@ -116,7 +116,7 @@ export default function LacakPage() {
                         </NextLink>
 
                         <NextLink
-                            href="/dashboard"
+                            href="/login"
                             style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',

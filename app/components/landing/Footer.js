@@ -33,8 +33,8 @@ export default function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/dashboard" style={{ color: '#64748b' }}>
-                Dashboard Staff
+              <Link href="/login" style={{ color: '#64748b' }}>
+                Login Staff
               </Link>
             </li>
           </ul>

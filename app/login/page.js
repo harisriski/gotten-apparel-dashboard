@@ -69,7 +69,7 @@ export default function LoginPage() {
                     <div className="login-logo-section">
                         <div className="login-logo-icon">
                             <img
-                                src="/logo gotten fix.png"
+                                src="/logo%20gotten%20fix.png"
                                 alt="Gotten Logo"
                                 style={{ width: '25%', height: '25%', objectFit: 'contain', borderRadius: '8px' }}
                             />

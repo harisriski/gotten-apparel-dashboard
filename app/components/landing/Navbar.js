@@ -89,7 +89,7 @@ export default function Navbar() {
               <span>Lacak Pesanan</span>
             </button>
 
-            <Link href="/dashboard" className={styles.btnNavStaff}>
+            <Link href="/login" className={styles.btnNavStaff}>
               <span className="material-icons-round" style={{ fontSize: '18px' }}>
                 lock
               </span>
