@@ -143,17 +143,24 @@ export async function POST(request) {
             initialTanggalSelesai
         );
 
-        // Auto-create DP transaction if DP > 0
+        // Auto-create DP / Pelunasan transaction if DP > 0
         const dpAmount = parseInt(body.dp) || 0;
+        const orderPrice = parseInt(body.price) || 0;
         if (dpAmount > 0) {
+            const isFullPaid = orderPrice > 0 && dpAmount >= orderPrice;
+            const txType = isFullPaid ? 'pelunasan' : 'dp';
+            const txDesc = isFullPaid
+                ? `Pelunasan Pesanan ${newId} - ${body.customer}`
+                : `DP Pesanan ${newId} - ${body.customer}`;
             db.prepare(`
                 INSERT INTO transactions (date, description, category_group, category, amount_in, amount_out, order_id, type)
-                VALUES (?, ?, 'Pendapatan', 'Penjualan', ?, 0, ?, 'dp')
+                VALUES (?, ?, 'Pendapatan', 'Penjualan', ?, 0, ?, ?)
             `).run(
                 body.tanggal || new Date().toISOString().split('T')[0],
-                `DP Pesanan ${newId} - ${body.customer}`,
+                txDesc,
                 dpAmount,
-                newId
+                newId,
+                txType
             );
         }
 

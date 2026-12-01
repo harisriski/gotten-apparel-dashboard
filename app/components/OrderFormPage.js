@@ -318,7 +318,9 @@ export default function OrderFormPage({ editOrder, onSave, onCancel }) {
         padding: '0.35rem 0.6rem'
     };
 
-    const sisaTagihan = Math.max(0, total - (parseInt(data.dp) || 0));
+    const pelunasan = isEdit ? (parseInt(editOrder?.pelunasan, 10) || 0) : 0;
+    const piutangDiikhlaskan = isEdit ? (parseInt(editOrder?.piutang_diikhlaskan, 10) || 0) : 0;
+    const sisaTagihan = Math.max(0, total - (parseInt(data.dp) || 0) - pelunasan - piutangDiikhlaskan);
     const totalQtyForm = items.reduce((sum, item) => sum + (parseInt(item.qty) || 0), 0);
 
     return (
@@ -886,6 +888,20 @@ export default function OrderFormPage({ editOrder, onSave, onCancel }) {
                                     style={sumInput}
                                 />
                             </div>
+
+                            {pelunasan > 0 && (
+                                <div style={sumRow}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Pelunasan (Arus Kas)</span>
+                                    <strong style={{ color: '#10b981', fontSize: '0.92rem' }}>{formatCurrency(pelunasan)}</strong>
+                                </div>
+                            )}
+
+                            {piutangDiikhlaskan > 0 && (
+                                <div style={sumRow}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Piutang Diikhlaskan</span>
+                                    <strong style={{ color: '#3b82f6', fontSize: '0.92rem' }}>{formatCurrency(piutangDiikhlaskan)}</strong>
+                                </div>
+                            )}
 
                             {/* Highlight Sisa Tagihan */}
                             <div style={{

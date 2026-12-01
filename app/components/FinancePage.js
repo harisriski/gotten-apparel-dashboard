@@ -239,6 +239,14 @@ export default function FinancePage({ onAdd, onEdit }) {
             if (orderPrice > 0 && orderPaid >= orderPrice) {
                 return false; // Already fully paid, hide from DP tab
             }
+        } else if (typeFilter === 'pelunasan') {
+            // Show 'pelunasan' transactions, plus any legacy full-DP transactions where order is already fully paid
+            const orderPrice = t.order_price || 0;
+            const orderPaid = (t.order_dp || 0) + (t.order_pelunasan || 0);
+            const isLegacyFullDp = t.type === 'dp' && (t.order_pelunasan || 0) === 0 && orderPrice > 0 && orderPaid >= orderPrice;
+            if (t.type !== 'pelunasan' && !isLegacyFullDp) {
+                return false;
+            }
         } else if (typeFilter && (t.type || 'manual') !== typeFilter) {
             return false;
         }

@@ -109,31 +109,45 @@ export async function PUT(request, { params }) {
 
         const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
 
-        // Sync DP transaction
+        // Sync DP / Full-payment transaction
         const newDp = parseInt(body.dp ?? existing.dp) || 0;
-        const existingDpTx = db.prepare("SELECT * FROM transactions WHERE order_id = ? AND type = 'dp'").get(id);
+        const orderPrice = parseInt(updated.price) || 0;
+        const existingPelunasan = parseInt(updated.pelunasan) || 0;
+        const isFullPaidViaDp = existingPelunasan === 0 && orderPrice > 0 && newDp >= orderPrice;
+        const targetTxType = isFullPaidViaDp ? 'pelunasan' : 'dp';
+        const targetDesc = isFullPaidViaDp
+            ? `Pelunasan Pesanan ${id} - ${updated.customer}`
+            : `DP Pesanan ${id} - ${updated.customer}`;
+
+        let existingDpTx = db.prepare("SELECT * FROM transactions WHERE order_id = ? AND type = 'dp' AND deleted_at IS NULL").get(id);
+        if (!existingDpTx && existingPelunasan === 0) {
+            // Check if a previous full-DP transaction was saved as 'pelunasan'
+            existingDpTx = db.prepare("SELECT * FROM transactions WHERE order_id = ? AND type = 'pelunasan' AND deleted_at IS NULL").get(id);
+        }
 
         if (newDp > 0) {
             if (existingDpTx) {
-                // Update existing DP transaction
-                db.prepare("UPDATE transactions SET amount_in = ?, description = ?, date = ? WHERE id = ?").run(
+                db.prepare("UPDATE transactions SET amount_in = ?, description = ?, date = ?, type = ? WHERE id = ?").run(
                     newDp,
-                    `DP Pesanan ${id} - ${updated.customer}`,
+                    targetDesc,
                     updated.tanggal || existingDpTx.date,
+                    targetTxType,
                     existingDpTx.id
                 );
             } else {
-                // Create new DP transaction
                 db.prepare(`
                     INSERT INTO transactions (date, description, category_group, category, amount_in, amount_out, order_id, type)
-                    VALUES (?, ?, 'Pendapatan', 'Penjualan', ?, 0, ?, 'dp')
+                    VALUES (?, ?, 'Pendapatan', 'Penjualan', ?, 0, ?, ?)
                 `).run(
                     updated.tanggal || new Date().toISOString().split('T')[0],
-                    `DP Pesanan ${id} - ${updated.customer}`,
+                    targetDesc,
                     newDp,
-                    id
+                    id,
+                    targetTxType
                 );
             }
+        } else if (existingDpTx) {
+            db.prepare("DELETE FROM transactions WHERE id = ?").run(existingDpTx.id);
         }
 
         return NextResponse.json(updated);

@@ -471,25 +471,37 @@ export async function DELETE(request) {
             );
         }
 
-        // Void / cancel pelunasan transaction (Skenario A: Reset total semua pembayaran lanjutan)
+        // Void / cancel pelunasan transaction
         if (existing.type === 'pelunasan') {
             if (existing.order_id) {
-                // Reset kolom pelunasan kembali ke 0 di tabel orders
-                db.prepare('UPDATE orders SET pelunasan = 0 WHERE id = ?').run(existing.order_id);
-
-                // Hapus semua transaksi cicilan lanjutan yang terkait dengan pesanan ini (kecuali DP awal asli)
+                // Hapus semua transaksi pelunasan & cicilan lanjutan terkait pesanan ini (kecuali DP awal asli)
                 db.prepare(`
                     DELETE FROM transactions 
                     WHERE order_id = ? 
                       AND (type = 'pelunasan' OR (type = 'dp' AND description LIKE 'Cicilan%'))
                 `).run(existing.order_id);
+
+                // Cek apakah masih ada transaksi DP awal asli yang tersisa di Arus Kas
+                const remainingDpTx = db.prepare(`
+                    SELECT id, amount_in FROM transactions
+                    WHERE order_id = ? AND type = 'dp' AND deleted_at IS NULL
+                    LIMIT 1
+                `).get(existing.order_id);
+
+                if (remainingDpTx) {
+                    // Skenario A: Ada DP awal terpisah -> reset pelunasan ke 0, pertahankan DP awal
+                    db.prepare('UPDATE orders SET pelunasan = 0 WHERE id = ?').run(existing.order_id);
+                } else {
+                    // Skenario B: Dilunasi langsung via DP penuh -> reset pelunasan & dp ke 0 agar sinkron
+                    db.prepare('UPDATE orders SET pelunasan = 0, dp = 0 WHERE id = ?').run(existing.order_id);
+                }
             } else {
                 db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
             }
 
-            return NextResponse.json({ 
-                message: 'Pelunasan dan seluruh cicilan lanjutan berhasil di-void (dibersihkan). Pesanan kembali ke status DP awal.',
-                id 
+            return NextResponse.json({
+                message: 'Pelunasan berhasil di-void (dibatalkan). Status pembayaran pada pesanan telah disinkronkan.',
+                id
             });
         }
 

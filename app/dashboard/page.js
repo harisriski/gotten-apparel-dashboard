@@ -6,6 +6,7 @@ import Topbar from '../components/Topbar';
 import OverviewPage from '../components/OverviewPage';
 import OrdersPage from '../components/OrdersPage';
 import FinancePage from '../components/FinancePage';
+import ExpensesPage from '../components/ExpensesPage';
 import CustomersPage from '../components/CustomersPage';
 import InventoryPage from '../components/InventoryPage';
 import WorkOrderPage from '../components/WorkOrderPage';
@@ -157,6 +158,7 @@ export default function Dashboard() {
     overview: <OverviewPage onViewOrders={() => navigateTo('orders')} onOrderClick={handleOrderDetail} />,
     orders: <OrdersPage onOrderClick={handleOrderDetail} onAdd={handleOrderAdd} onEdit={handleOrderEdit} searchQuery={searchQuery} />,
     finance: <FinancePage onAdd={handleFinanceAdd} onEdit={handleFinanceEdit} />,
+    expenses: <ExpensesPage />,
     customers: <CustomersPage onAdd={handleCustomerAdd} onEdit={handleCustomerEdit} onDetail={handleCustomerDetail} />,
     inventory: <InventoryPage onAddRaw={handleInventoryAddRaw} onEditRaw={handleInventoryEditRaw} onAddStock={handleInventoryAddStock} onEditStock={handleInventoryEditStock} />,
     production: <WorkOrderPage onEdit={handleProductionEdit} />,

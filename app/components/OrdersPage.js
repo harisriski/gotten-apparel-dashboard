@@ -108,6 +108,10 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
         return displayedOrders.reduce((sum, o) => sum + (parseInt(o.price) || 0), 0);
     }, [displayedOrders]);
 
+    const totalSisaTagihan = useMemo(() => {
+        return displayedOrders.reduce((sum, o) => sum + (getOrderPaymentStatus(o).sisa || 0), 0);
+    }, [displayedOrders]);
+
     const totalQty = useMemo(() => {
         return displayedOrders.reduce((sum, o) => sum + (parseInt(o.qty) || 0), 0);
     }, [displayedOrders]);
@@ -424,7 +428,8 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
                 <div style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '1rem',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
                     fontSize: '0.88rem',
                     color: 'var(--text-secondary)'
                 }}>
@@ -433,7 +438,14 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
                     </span>
                     <span>•</span>
                     <span>
-                        Total Tagihan: <strong style={{ color: '#10b981' }}>{formatCurrency(totalRevenue)}</strong>
+                        Total Nilai Pesanan: <strong style={{ color: '#10b981' }}>{formatCurrency(totalRevenue)}</strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                        Sisa Tagihan:{' '}
+                        <strong style={{ color: totalSisaTagihan > 0 ? '#f59e0b' : '#10b981' }}>
+                            {totalSisaTagihan > 0 ? formatCurrency(totalSisaTagihan) : 'Lunas'}
+                        </strong>
                     </span>
                 </div>
             </div>
@@ -448,7 +460,7 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
                                 <th>Pelanggan</th>
                                 <th>Produk</th>
                                 <th>Qty</th>
-                                <th>Total Tagihan</th>
+                                <th>Total Harga</th>
                                 <th>Pembayaran</th>
                                 <th>Status</th>
                                 <th>Tgl Masuk</th>

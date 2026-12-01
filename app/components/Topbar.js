@@ -6,6 +6,7 @@ const pageTitles = {
     overview: { title: 'Ringkasan Keuangan', subtitle: 'Selamat datang kembali! Berikut ringkasan keuangan bisnis Anda.' },
     orders: { title: 'Pesanan', subtitle: 'Kelola pesanan dan lacak status pembayaran.' },
     finance: { title: 'Arus Kas', subtitle: 'Pantau pemasukan, pengeluaran, dan profit bisnis Anda.' },
+    expenses: { title: 'Biaya', subtitle: 'Kelola biaya operasional, saldo Laba Bersih Bank & Cash, dan pindah dana.' },
     customers: { title: 'Pelanggan', subtitle: 'Data pelanggan dan riwayat transaksi.' },
     production: { title: 'Work Order', subtitle: 'Kelola lembar SPK produksi, spesifikasi, jadwal timeline, dan cetak dokumen lapangan.' },
     inventory: { title: 'Inventaris', subtitle: 'Kelola stok bahan baku dan produk jadi.' },

@@ -28,6 +28,7 @@ export default function Sidebar({ activePage, onPageChange, isOpen, onClose }) {
             label: 'Keuangan',
             items: [
                 { page: 'finance', icon: 'account_balance_wallet', label: 'Arus Kas' },
+                { page: 'expenses', icon: 'payments', label: 'Biaya' },
             ]
         },
         {
