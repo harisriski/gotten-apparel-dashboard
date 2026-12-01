@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { getOrderPaymentStatus, formatCurrency } from '@/lib/paymentStatus';
+import { useDialog } from './DialogProvider';
 
 function formatDate(dateStr) {
     if (!dateStr) return '-';
@@ -23,7 +24,8 @@ const MONTH_NAMES = [
     { value: '10', label: 'Oktober' }, { value: '11', label: 'November' }, { value: '12', label: 'Desember' },
 ];
 
-export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery }) {
+export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, isSuperadmin = false }) {
+    const { confirmDialog, alertDialog } = useDialog();
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all');
@@ -116,8 +118,40 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
         return displayedOrders.reduce((sum, o) => sum + (parseInt(o.qty) || 0), 0);
     }, [displayedOrders]);
 
+    async function handleQuickStatusChange(orderId, newStatus) {
+        try {
+            const res = await fetch(`/api/orders/${orderId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: newStatus }),
+            });
+            if (res.ok) {
+                fetchOrders();
+            } else {
+                const err = await res.json().catch(() => ({}));
+                await alertDialog({
+                    title: 'Gagal Memperbarui Status',
+                    message: err.error || 'Gagal memperbarui status pesanan.',
+                    variant: 'danger',
+                    icon: 'error_outline',
+                });
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
     async function handleDelete(orderId) {
-        if (!confirm(`Pindahkan pesanan "${orderId}" ke Tempat Sampah?\n\n(Catatan: Pesanan dapat dipulihkan kembali kapan saja di menu Tempat Sampah)`)) return;
+        const ok = await confirmDialog({
+            title: 'Pindahkan ke Tempat Sampah?',
+            message: `Pesanan "${orderId}" akan dipindahkan ke menu Tempat Sampah.`,
+            note: 'Catatan: Pesanan dapat dipulihkan kembali kapan saja melalui menu Tempat Sampah.',
+            variant: 'warning',
+            icon: 'auto_delete',
+            confirmText: 'Ya, Pindahkan',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
         try {
             await fetch(`/api/orders/${orderId}`, { method: 'DELETE' });
             fetchOrders();
@@ -158,10 +192,12 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
                     </p>
                 </div>
 
-                <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
-                    <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
-                    Pesanan Baru
-                </button>
+                {isSuperadmin && (
+                    <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
+                        <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
+                        Pesanan Baru
+                    </button>
+                )}
             </div>
 
             {/* Quick Status Tabs */}
@@ -558,7 +594,32 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
                                                     </div>
                                                 )}
                                             </td>
-                                            <td><span className={`status-badge ${o.status}`}>{getStatusLabel(o.status)}</span></td>
+                                            <td>
+                                                {isSuperadmin ? (
+                                                    <span className={`status-badge ${o.status}`}>{getStatusLabel(o.status)}</span>
+                                                ) : (
+                                                    <select
+                                                        value={o.status}
+                                                        onChange={(e) => handleQuickStatusChange(o.id, e.target.value)}
+                                                        title="Ubah Status Pesanan"
+                                                        style={{
+                                                            padding: '0.3rem 0.55rem',
+                                                            borderRadius: '8px',
+                                                            border: '1px solid var(--border-hover)',
+                                                            background: 'var(--bg-secondary)',
+                                                            color: 'var(--text-primary)',
+                                                            fontSize: '0.8rem',
+                                                            fontWeight: 700,
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <option value="baru">● Baru</option>
+                                                        <option value="proses">● Diproses</option>
+                                                        <option value="selesai">● Selesai</option>
+                                                        <option value="dikirim">● Dikirim</option>
+                                                    </select>
+                                                )}
+                                            </td>
                                             <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                                                 {formatDate(o.tanggal || o.created_at)}
                                             </td>
@@ -567,14 +628,18 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery })
                                                 <button className="action-btn" onClick={() => onOrderClick && onOrderClick(o)} title="Detail">
                                                     <span className="material-icons-round">visibility</span>
                                                 </button>
-                                                {' '}
-                                                <button className="action-btn" onClick={() => onEdit(o)} title="Edit" style={{ marginLeft: '0.25rem' }}>
-                                                    <span className="material-icons-round">edit</span>
-                                                </button>
-                                                {' '}
-                                                <button className="action-btn" onClick={() => handleDelete(o.id)} title="Hapus" style={{ marginLeft: '0.25rem' }}>
-                                                    <span className="material-icons-round">delete</span>
-                                                </button>
+                                                {isSuperadmin && (
+                                                    <>
+                                                        {' '}
+                                                        <button className="action-btn" onClick={() => onEdit(o)} title="Edit" style={{ marginLeft: '0.25rem' }}>
+                                                            <span className="material-icons-round">edit</span>
+                                                        </button>
+                                                        {' '}
+                                                        <button className="action-btn" onClick={() => handleDelete(o.id)} title="Hapus" style={{ marginLeft: '0.25rem' }}>
+                                                            <span className="material-icons-round">delete</span>
+                                                        </button>
+                                                    </>
+                                                )}
                                             </td>
                                         </tr>
                                     );

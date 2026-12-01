@@ -43,7 +43,7 @@ const monthOptions = [
     { value: '12', label: 'Desember' },
 ];
 
-export default function CustomersPage({ onAdd, onEdit, onDetail }) {
+export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = false }) {
     const [customers, setCustomers] = useState([]);
     const [summary, setSummary] = useState({
         totalCustomers: 0,
@@ -819,13 +819,15 @@ export default function CustomersPage({ onAdd, onEdit, onDetail }) {
                                                             <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>receipt_long</span>
                                                         </button>
 
-                                                        <button
-                                                            className="action-btn"
-                                                            onClick={() => onEdit(c)}
-                                                            title="Edit data kontak"
-                                                        >
-                                                            <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>edit</span>
-                                                        </button>
+                                                        {isSuperadmin && (
+                                                            <button
+                                                                className="action-btn"
+                                                                onClick={() => onEdit(c)}
+                                                                title="Edit data kontak"
+                                                            >
+                                                                <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>edit</span>
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>

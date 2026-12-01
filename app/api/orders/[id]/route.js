@@ -1,5 +1,6 @@
 import getDb from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { getRequestUser, requireSuperadmin } from '@/lib/auth';
 
 export async function GET(request, { params }) {
     try {
@@ -15,12 +16,40 @@ export async function GET(request, { params }) {
 
 export async function PUT(request, { params }) {
     try {
+        const user = getRequestUser(request);
+        if (!user) {
+            return NextResponse.json({ error: 'Sesi tidak valid. Silakan login kembali.' }, { status: 401 });
+        }
+
         const db = getDb();
         const { id } = await params;
         const body = await request.json();
 
         const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
         if (!existing) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+
+        // Admin / Staff hanya diizinkan mengubah Status Pesanan saja
+        if (user.role !== 'superadmin') {
+            const validStatuses = ['baru', 'proses', 'selesai', 'dikirim'];
+            if (!body.status || !validStatuses.includes(body.status)) {
+                return NextResponse.json(
+                    { error: 'Akses ditolak. Staff hanya diizinkan mengubah Status Pesanan.' },
+                    { status: 403 }
+                );
+            }
+            const nextTanggalSelesai =
+                (body.status === 'selesai' || body.status === 'dikirim')
+                    ? (existing.tanggal_selesai || new Date().toISOString().split('T')[0])
+                    : null;
+
+            db.prepare('UPDATE orders SET status = ?, tanggal_selesai = ? WHERE id = ?').run(
+                body.status,
+                nextTanggalSelesai,
+                id
+            );
+            const updatedStatusOnly = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+            return NextResponse.json(updatedStatusOnly);
+        }
 
         // Validate deadline not before order date
         const checkTanggal = body.tanggal ?? existing.tanggal;
@@ -158,6 +187,9 @@ export async function PUT(request, { params }) {
 
 export async function DELETE(request, { params }) {
     try {
+        const { errorResponse } = requireSuperadmin(request);
+        if (errorResponse) return errorResponse;
+
         const db = getDb();
         const { id } = await params;
         const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);

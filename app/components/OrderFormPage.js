@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { downloadInvoice } from '@/lib/generateInvoice';
+import { useDialog } from './DialogProvider';
 
 const emptyItem = { id: Date.now(), description: '', qty: 1, unit_price: 0 };
 const emptyForm = {
@@ -27,6 +28,7 @@ function formatCurrency(num) {
 }
 
 export default function OrderFormPage({ editOrder, onSave, onCancel }) {
+    const { alertDialog } = useDialog();
     const isEdit = !!editOrder;
 
     const [data, setData] = useState(() => {
@@ -210,15 +212,27 @@ export default function OrderFormPage({ editOrder, onSave, onCancel }) {
     async function handleSubmit(e) {
         e.preventDefault();
         if (isDeadlineInvalid) {
-            alert(`Tanggal pengiriman (deadline) tidak boleh sebelum tanggal pesanan (${data.tanggal})!`);
+            await alertDialog({
+                title: 'Tanggal Tidak Valid',
+                message: `Tanggal pengiriman (deadline) tidak boleh sebelum tanggal pesanan (${data.tanggal}).`,
+                variant: 'warning',
+            });
             return;
         }
         if (hasInvalidQty) {
-            alert('Qty pada setiap produk harus minimal 1 dan maksimal 1.000.000 pcs (tidak boleh minus atau 0).');
+            await alertDialog({
+                title: 'Qty Produk Tidak Valid',
+                message: 'Qty pada setiap produk harus minimal 1 dan maksimal 1.000.000 pcs (tidak boleh minus atau 0).',
+                variant: 'warning',
+            });
             return;
         }
         if (hasInvalidPrice) {
-            alert('Harga satuan tidak boleh minus dan maksimal 15 digit (Rp 999 Triliun).');
+            await alertDialog({
+                title: 'Harga Satuan Tidak Valid',
+                message: 'Harga satuan tidak boleh minus dan maksimal 15 digit (Rp 999 Triliun).',
+                variant: 'warning',
+            });
             return;
         }
         setSaving(true);
@@ -262,11 +276,21 @@ export default function OrderFormPage({ editOrder, onSave, onCancel }) {
                 }
             } else {
                 const errData = await res.json().catch(() => ({}));
-                alert(`Gagal menyimpan pesanan: ${errData.error || 'Terjadi kesalahan pada server saat menyimpan'}`);
+                await alertDialog({
+                    title: 'Gagal Menyimpan Pesanan',
+                    message: errData.error || 'Terjadi kesalahan pada server saat menyimpan.',
+                    variant: 'danger',
+                    icon: 'error_outline',
+                });
             }
         } catch (err) {
             console.error('Submit order error:', err);
-            alert(`Terjadi kesalahan jaringan/sistem: ${err.message}`);
+            await alertDialog({
+                title: 'Kesalahan Jaringan',
+                message: `Terjadi kesalahan jaringan/sistem: ${err.message}`,
+                variant: 'danger',
+                icon: 'wifi_off',
+            });
         }
         setSaving(false);
     }

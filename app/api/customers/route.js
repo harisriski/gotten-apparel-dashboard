@@ -1,5 +1,6 @@
 import getDb from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { requireSuperadmin } from '@/lib/auth';
 
 export async function GET(request) {
     try {
@@ -163,6 +164,9 @@ export async function GET(request) {
 
 export async function POST(request) {
     try {
+        const { errorResponse } = requireSuperadmin(request);
+        if (errorResponse) return errorResponse;
+
         const db = getDb();
         const body = await request.json();
 
@@ -181,6 +185,9 @@ export async function POST(request) {
 
 export async function PUT(request) {
     try {
+        const { errorResponse } = requireSuperadmin(request);
+        if (errorResponse) return errorResponse;
+
         const db = getDb();
         const body = await request.json();
         const { id } = body;
@@ -211,6 +218,9 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
     try {
+        const { errorResponse } = requireSuperadmin(request);
+        if (errorResponse) return errorResponse;
+
         const db = getDb();
         const { searchParams } = new URL(request.url);
         const idStr = searchParams.get('id');

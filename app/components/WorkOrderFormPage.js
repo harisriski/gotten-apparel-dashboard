@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import WorkOrderPrintModal from './WorkOrderPrintModal';
+import { useDialog } from './DialogProvider';
 
 export default function WorkOrderFormPage({ editItem, onSave, onCancel }) {
+    const { confirmDialog, alertDialog } = useDialog();
     const isEdit = !!editItem;
 
     const [orderId, setOrderId] = useState(editItem?.order_id || '');
@@ -174,17 +176,30 @@ export default function WorkOrderFormPage({ editItem, onSave, onCancel }) {
     }
 
     // Hapus baris tugas
-    function removeTimelineRow(idx) {
+    async function removeTimelineRow(idx) {
         if (timelineRows.length === 1) {
-            alert('Minimal harus ada satu tahap dalam timeline kerja.');
+            await alertDialog({
+                title: 'Tidak Dapat Dihapus',
+                message: 'Minimal harus ada satu tahap dalam timeline kerja.',
+                variant: 'warning',
+            });
             return;
         }
         setTimelineRows(prev => prev.filter((_, i) => i !== idx));
     }
 
     // Reset kembali ke 6 tugas standar (durasi kembali 0, nama kembali default)
-    function resetTimelineToDefault() {
-        if (confirm('Kembalikan timeline kerja ke 6 tahap standar? Data PIC & status selesai yang sudah diisi akan tetap disesuaikan.')) {
+    async function resetTimelineToDefault() {
+        const ok = await confirmDialog({
+            title: 'Reset Timeline Kerja?',
+            message: 'Kembalikan timeline kerja ke 6 tahap standar?',
+            note: 'Data PIC & status selesai yang sudah diisi akan tetap disesuaikan.',
+            variant: 'warning',
+            icon: 'restart_alt',
+            confirmText: 'Ya, Reset Timeline',
+            cancelText: 'Batal',
+        });
+        if (ok) {
             setTimelineRows(DEFAULT_TIMELINE_TASKS.map(task => {
                 const existing = timelineRows.find(t => t.id === task.key || t.tugas === task.tugas);
                 return {
@@ -491,9 +506,13 @@ export default function WorkOrderFormPage({ editItem, onSave, onCancel }) {
         const nextId = Date.now();
         setDesigns([...designs, { id: nextId, label: '', url: '', fileName: '', notes: '' }]);
     }
-    function removeDesignItem(id) {
+    async function removeDesignItem(id) {
         if (designs.length === 1) {
-            alert('Minimal harus ada satu slot desain.');
+            await alertDialog({
+                title: 'Tidak Dapat Dihapus',
+                message: 'Minimal harus ada satu slot desain.',
+                variant: 'warning',
+            });
             return;
         }
         setDesigns(designs.filter(d => d.id !== id));
@@ -518,12 +537,22 @@ export default function WorkOrderFormPage({ editItem, onSave, onCancel }) {
                     uploading: false
                 } : d));
             } else {
-                alert(data.error || 'Gagal mengupload file gambar.');
+                await alertDialog({
+                    title: 'Upload Gagal',
+                    message: data.error || 'Gagal mengupload file gambar.',
+                    variant: 'danger',
+                    icon: 'error_outline',
+                });
                 updateDesignField(id, 'uploading', false);
             }
         } catch (err) {
             console.error('Upload error:', err);
-            alert('Gagal mengupload file gambar.');
+            await alertDialog({
+                title: 'Upload Gagal',
+                message: 'Gagal mengupload file gambar.',
+                variant: 'danger',
+                icon: 'error_outline',
+            });
             updateDesignField(id, 'uploading', false);
         }
     }
@@ -647,10 +676,12 @@ export default function WorkOrderFormPage({ editItem, onSave, onCancel }) {
             } else {
                 const errData = await res.json();
                 setErrorMsg(errData.error || 'Terjadi kesalahan saat menyimpan Work Order.');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         } catch (err) {
             console.error(err);
             setErrorMsg('Terjadi kesalahan jaringan.');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         setSaving(false);

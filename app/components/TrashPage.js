@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useDialog } from './DialogProvider';
 
 function formatCurrency(num) {
     if (!num && num !== 0) return 'Rp 0';
@@ -29,7 +30,8 @@ function formatIndoDateTime(dateStr) {
     }
 }
 
-export default function TrashPage() {
+export default function TrashPage({ isSuperadmin = false }) {
+    const { confirmDialog, alertDialog } = useDialog();
     const [trashItems, setTrashItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
@@ -65,7 +67,15 @@ export default function TrashPage() {
     }, [search]);
 
     async function handleRestore(id, customerName) {
-        if (!confirm(`Pulihkan pesanan "${id}" (${customerName}) kembali ke daftar pesanan aktif?`)) return;
+        const ok = await confirmDialog({
+            title: 'Pulihkan Pesanan?',
+            message: `Pesanan "${id}" (${customerName}) akan dipulihkan kembali ke daftar pesanan aktif beserta Work Order dan transaksinya.`,
+            variant: 'success',
+            icon: 'restore',
+            confirmText: 'Ya, Pulihkan',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
 
         setActionLoading(true);
         try {
@@ -79,18 +89,26 @@ export default function TrashPage() {
                 fetchTrash();
             } else {
                 const err = await res.json();
-                alert(err.error || 'Gagal memulihkan pesanan');
+                await alertDialog({ title: 'Gagal Memulihkan', message: err.error || 'Gagal memulihkan pesanan.', variant: 'danger', icon: 'error_outline' });
             }
         } catch (err) {
             console.error('Restore error:', err);
-            alert('Terjadi kesalahan saat memulihkan pesanan');
+            await alertDialog({ title: 'Kesalahan', message: 'Terjadi kesalahan saat memulihkan pesanan.', variant: 'danger', icon: 'error_outline' });
         }
         setActionLoading(false);
     }
 
     async function handleRestoreAll() {
         if (trashItems.length === 0) return;
-        if (!confirm(`Pulihkan SEMUA (${trashItems.length}) pesanan di tempat sampah kembali ke daftar pesanan aktif?`)) return;
+        const ok = await confirmDialog({
+            title: 'Pulihkan Semua Pesanan?',
+            message: `Seluruh (${trashItems.length}) pesanan di tempat sampah akan dipulihkan kembali ke daftar pesanan aktif.`,
+            variant: 'success',
+            icon: 'restore',
+            confirmText: 'Ya, Pulihkan Semua',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
 
         setActionLoading(true);
         try {
@@ -104,17 +122,26 @@ export default function TrashPage() {
                 fetchTrash();
             } else {
                 const err = await res.json();
-                alert(err.error || 'Gagal memulihkan semua pesanan');
+                await alertDialog({ title: 'Gagal Memulihkan', message: err.error || 'Gagal memulihkan semua pesanan.', variant: 'danger', icon: 'error_outline' });
             }
         } catch (err) {
             console.error('Restore all error:', err);
-            alert('Terjadi kesalahan saat memulihkan semua pesanan');
+            await alertDialog({ title: 'Kesalahan', message: 'Terjadi kesalahan saat memulihkan semua pesanan.', variant: 'danger', icon: 'error_outline' });
         }
         setActionLoading(false);
     }
 
     async function handleDestroy(id, customerName) {
-        if (!confirm(`Hapus PERMANEN pesanan "${id}" (${customerName})?\n\nPERINGATAN: Tindakan ini TIDAK DAPAT DIBATALKAN. Data pesanan, Work Order, dan transaksi terkait akan dihapus seutuhnya dari database.`)) return;
+        const ok = await confirmDialog({
+            title: 'Hapus Permanen Pesanan?',
+            message: `Pesanan "${id}" (${customerName}) akan dihapus seutuhnya beserta Work Order, file desain, dan transaksi terkait.`,
+            note: 'PERINGATAN: Tindakan ini tidak dapat dibatalkan dan data tidak dapat dipulihkan lagi.',
+            variant: 'danger',
+            icon: 'delete_forever',
+            confirmText: 'Ya, Hapus Permanen',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
 
         setActionLoading(true);
         try {
@@ -128,18 +155,27 @@ export default function TrashPage() {
                 fetchTrash();
             } else {
                 const err = await res.json();
-                alert(err.error || 'Gagal menghapus permanen');
+                await alertDialog({ title: 'Gagal Menghapus', message: err.error || 'Gagal menghapus permanen.', variant: 'danger', icon: 'error_outline' });
             }
         } catch (err) {
             console.error('Destroy error:', err);
-            alert('Terjadi kesalahan saat menghapus permanen');
+            await alertDialog({ title: 'Kesalahan', message: 'Terjadi kesalahan saat menghapus permanen.', variant: 'danger', icon: 'error_outline' });
         }
         setActionLoading(false);
     }
 
     async function handleDestroyAll() {
         if (trashItems.length === 0) return;
-        if (!confirm(`KOSONGKAN TEMPAT SAMPAH?\n\nPERINGATAN KERAS: Seluruh (${trashItems.length}) pesanan di tempat sampah akan DIHAPUS PERMANEN dari database dan tidak dapat dipulihkan lagi!`)) return;
+        const ok = await confirmDialog({
+            title: 'Kosongkan Tempat Sampah?',
+            message: `Seluruh (${trashItems.length}) pesanan di tempat sampah akan dihapus permanen beserta Work Order, file desain, dan transaksi terkait.`,
+            note: 'PERINGATAN KERAS: Seluruh data tidak akan dapat dipulihkan lagi.',
+            variant: 'danger',
+            icon: 'delete_forever',
+            confirmText: 'Ya, Kosongkan Semua',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
 
         setActionLoading(true);
         try {
@@ -153,11 +189,11 @@ export default function TrashPage() {
                 fetchTrash();
             } else {
                 const err = await res.json();
-                alert(err.error || 'Gagal mengosongkan tempat sampah');
+                await alertDialog({ title: 'Gagal Mengosongkan', message: err.error || 'Gagal mengosongkan tempat sampah.', variant: 'danger', icon: 'error_outline' });
             }
         } catch (err) {
             console.error('Destroy all error:', err);
-            alert('Terjadi kesalahan saat mengosongkan tempat sampah');
+            await alertDialog({ title: 'Kesalahan', message: 'Terjadi kesalahan saat mengosongkan tempat sampah.', variant: 'danger', icon: 'error_outline' });
         }
         setActionLoading(false);
     }
@@ -202,7 +238,7 @@ export default function TrashPage() {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    {trashItems.length > 0 && (
+                    {isSuperadmin && trashItems.length > 0 && (
                         <>
                             <button
                                 onClick={handleRestoreAll}
@@ -390,25 +426,29 @@ export default function TrashPage() {
                                                     <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>visibility</span>
                                                 </button>
 
-                                                {/* Pulihkan */}
-                                                <button
-                                                    className="action-btn"
-                                                    onClick={() => handleRestore(item.id, item.customer)}
-                                                    title="Pulihkan pesanan ini ke antrean aktif"
-                                                    style={{ color: '#10b981' }}
-                                                >
-                                                    <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>restore</span>
-                                                </button>
+                                                {isSuperadmin && (
+                                                    <>
+                                                        {/* Pulihkan */}
+                                                        <button
+                                                            className="action-btn"
+                                                            onClick={() => handleRestore(item.id, item.customer)}
+                                                            title="Pulihkan pesanan ini ke antrean aktif"
+                                                            style={{ color: '#10b981' }}
+                                                        >
+                                                            <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>restore</span>
+                                                        </button>
 
-                                                {/* Hapus Permanen */}
-                                                <button
-                                                    className="action-btn"
-                                                    onClick={() => handleDestroy(item.id, item.customer)}
-                                                    title="Hapus permanen dari database"
-                                                    style={{ color: '#dc2626' }}
-                                                >
-                                                    <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>delete_forever</span>
-                                                </button>
+                                                        {/* Hapus Permanen */}
+                                                        <button
+                                                            className="action-btn"
+                                                            onClick={() => handleDestroy(item.id, item.customer)}
+                                                            title="Hapus permanen dari database"
+                                                            style={{ color: '#dc2626' }}
+                                                        >
+                                                            <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>delete_forever</span>
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -600,26 +640,28 @@ export default function TrashPage() {
                             justifyContent: 'space-between',
                             background: 'var(--bg-secondary)'
                         }}>
-                            <button
-                                onClick={() => handleDestroy(detailModal.id, detailModal.customer)}
-                                disabled={actionLoading}
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.35rem',
-                                    padding: '0.5rem 0.85rem',
-                                    borderRadius: '8px',
-                                    fontSize: '0.82rem',
-                                    fontWeight: 600,
-                                    background: '#fee2e2',
-                                    color: '#dc2626',
-                                    border: '1px solid #fecaca',
-                                    cursor: 'pointer'
-                                }}
-                            >
-                                <span className="material-icons-round" style={{ fontSize: '1rem' }}>delete_forever</span>
-                                Hapus Permanen
-                            </button>
+                            {isSuperadmin ? (
+                                <button
+                                    onClick={() => handleDestroy(detailModal.id, detailModal.customer)}
+                                    disabled={actionLoading}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.35rem',
+                                        padding: '0.5rem 0.85rem',
+                                        borderRadius: '8px',
+                                        fontSize: '0.82rem',
+                                        fontWeight: 600,
+                                        background: '#fee2e2',
+                                        color: '#dc2626',
+                                        border: '1px solid #fecaca',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    <span className="material-icons-round" style={{ fontSize: '1rem' }}>delete_forever</span>
+                                    Hapus Permanen
+                                </button>
+                            ) : <div />}
 
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
                                 <button
@@ -629,22 +671,24 @@ export default function TrashPage() {
                                 >
                                     Tutup
                                 </button>
-                                <button
-                                    onClick={() => handleRestore(detailModal.id, detailModal.customer)}
-                                    disabled={actionLoading}
-                                    className="btn-primary"
-                                    style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '0.35rem',
-                                        padding: '0.5rem 1.15rem',
-                                        fontSize: '0.85rem',
-                                        fontWeight: 600
-                                    }}
-                                >
-                                    <span className="material-icons-round" style={{ fontSize: '1rem' }}>restore</span>
-                                    Pulihkan Pesanan
-                                </button>
+                                {isSuperadmin && (
+                                    <button
+                                        onClick={() => handleRestore(detailModal.id, detailModal.customer)}
+                                        disabled={actionLoading}
+                                        className="btn-primary"
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.35rem',
+                                            padding: '0.5rem 1.15rem',
+                                            fontSize: '0.85rem',
+                                            fontWeight: 600
+                                        }}
+                                    >
+                                        <span className="material-icons-round" style={{ fontSize: '1rem' }}>restore</span>
+                                        Pulihkan Pesanan
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -1,5 +1,7 @@
 import getDb from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { requireSuperadmin } from '@/lib/auth';
+import { extractDesignUrls, deleteUnusedDesignFiles } from '@/lib/cleanupDesigns';
 
 export async function GET(request) {
     try {
@@ -351,6 +353,17 @@ export async function PUT(request) {
         );
 
         const updated = db.prepare('SELECT * FROM work_orders WHERE id = ?').get(id);
+
+        // Clean up any old design files that were removed or replaced during this edit
+        if (body.designs !== undefined) {
+            const oldUrls = extractDesignUrls(existing.designs);
+            const newUrlsSet = new Set(extractDesignUrls(designsJson));
+            const removedUrls = oldUrls.filter(u => !newUrlsSet.has(u));
+            if (removedUrls.length > 0) {
+                deleteUnusedDesignFiles(db, removedUrls);
+            }
+        }
+
         return NextResponse.json({
             ...updated,
             designs: JSON.parse(updated.designs || '[]'),
@@ -371,6 +384,9 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
     try {
+        const { errorResponse } = requireSuperadmin(request);
+        if (errorResponse) return errorResponse;
+
         const db = getDb();
         const { searchParams } = new URL(request.url);
         const id = searchParams.get('id');
@@ -380,7 +396,9 @@ export async function DELETE(request) {
         const existing = db.prepare('SELECT * FROM work_orders WHERE id = ?').get(id);
         if (!existing) return NextResponse.json({ error: 'Work order not found' }, { status: 404 });
 
+        const designUrlsToCleanup = extractDesignUrls(existing.designs);
         db.prepare('DELETE FROM work_orders WHERE id = ?').run(id);
+        deleteUnusedDesignFiles(db, designUrlsToCleanup);
         return NextResponse.json({ message: 'Work order deleted', id });
     } catch (error) {
         console.error('DELETE work_orders error:', error);

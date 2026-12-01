@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import Chart from 'chart.js/auto';
+import { useDialog } from './DialogProvider';
 
 function formatCurrency(num) {
     return 'Rp ' + num.toLocaleString('id-ID');
@@ -44,7 +45,8 @@ const TYPE_FILTERS = [
     { value: 'profit', label: 'Laba/Rugi Pesanan', icon: 'analytics' },
 ];
 
-export default function FinancePage({ onAdd, onEdit }) {
+export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
+    const { confirmDialog } = useDialog();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const cashflowRef = useRef(null);
@@ -209,8 +211,18 @@ export default function FinancePage({ onAdd, onEdit }) {
         };
     }, [data]);
 
-    async function handleDelete(tx) {
-        if (!confirm(`Hapus transaksi "${tx.description}"?`)) return;
+    async function handleDelete(tx, skipConfirm = false) {
+        if (!skipConfirm) {
+            const ok = await confirmDialog({
+                title: 'Hapus Transaksi?',
+                message: `Transaksi "${tx.description}" akan dihapus permanen dari Arus Kas.`,
+                variant: 'danger',
+                icon: 'delete_outline',
+                confirmText: 'Ya, Hapus',
+                cancelText: 'Batal',
+            });
+            if (!ok) return;
+        }
         try {
             await fetch(`/api/finance?id=${tx.id}`, { method: 'DELETE' });
             fetchData();
@@ -357,10 +369,12 @@ export default function FinancePage({ onAdd, onEdit }) {
                     </p>
                 </div>
 
-                <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
-                    <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
-                    Tambah Transaksi
-                </button>
+                {isSuperadmin && (
+                    <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
+                        <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
+                        Tambah Transaksi
+                    </button>
+                )}
             </div>
 
             {/* Filter Bar Work Order Style (Search + Tahun + Bulan + Tanggal + Reset) */}
@@ -1024,17 +1038,36 @@ export default function FinancePage({ onAdd, onEdit }) {
                                                             );
                                                         }
 
+                                                        // Read-only mode for non-superadmin
+                                                        if (!isSuperadmin) {
+                                                            return (
+                                                                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }} title="Mode Read-Only">
+                                                                    <span className="material-icons-round" style={{ fontSize: '0.9rem' }}>visibility</span>
+                                                                    Lihat
+                                                                </span>
+                                                            );
+                                                        }
+
                                                         // If it's a Pelunasan transaction -> can be Voided / Cancelled (Skenario A)
                                                         if (t.type === 'pelunasan') {
                                                             return (
                                                                 <button
                                                                     className="action-btn"
-                                                                    onClick={() => {
-                                                                        if (confirm(`Batalkan / Void pelunasan ${t.description}?\n\nSemua cicilan lanjutan terkait pesanan ini akan dibersihkan, dan pesanan akan kembali bersih ke status DP Awal.`)) {
-                                                                            handleDelete(t);
+                                                                    onClick={async () => {
+                                                                        const ok = await confirmDialog({
+                                                                            title: 'Void / Batalkan Pelunasan?',
+                                                                            message: `Batalkan pelunasan "${t.description}"?`,
+                                                                            note: 'Semua cicilan lanjutan terkait pesanan ini akan dibersihkan, dan status pembayaran pada pesanan akan otomatis disinkronkan kembali.',
+                                                                            variant: 'danger',
+                                                                            icon: 'undo',
+                                                                            confirmText: 'Ya, Void Pelunasan',
+                                                                            cancelText: 'Batal',
+                                                                        });
+                                                                        if (ok) {
+                                                                            handleDelete(t, true);
                                                                         }
                                                                     }}
-                                                                    title="Batalkan (Void) Pelunasan & Reset ke DP Awal"
+                                                                    title="Batalkan (Void) Pelunasan & Reset Status Pembayaran"
                                                                     style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '0.2rem', padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
                                                                 >
                                                                     <span className="material-icons-round" style={{ fontSize: '0.95rem' }}>undo</span>

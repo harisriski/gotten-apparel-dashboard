@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export default function Sidebar({ activePage, onPageChange, isOpen, onClose }) {
+export default function Sidebar({ activePage, onPageChange, isOpen, onClose, currentUser }) {
     const router = useRouter();
     const [showUserMenu, setShowUserMenu] = useState(false);
     const [loggingOut, setLoggingOut] = useState(false);
@@ -97,8 +97,10 @@ export default function Sidebar({ activePage, onPageChange, isOpen, onClose }) {
                             <span className="material-icons-round">person</span>
                         </div>
                         <div className="user-info">
-                            <span className="user-name">Admin</span>
-                            <span className="user-role">Manager</span>
+                            <span className="user-name">{currentUser?.display_name || 'Memuat...'}</span>
+                            <span className="user-role">
+                                {currentUser?.role === 'superadmin' ? 'Superadmin' : currentUser ? 'Admin / Staff' : ''}
+                            </span>
                         </div>
                         <span className="material-icons-round user-menu-icon">more_horiz</span>
                     </div>

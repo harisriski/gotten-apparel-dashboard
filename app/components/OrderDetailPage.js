@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { downloadInvoice } from '@/lib/generateInvoice';
 import { getOrderPaymentStatus, formatCurrency } from '@/lib/paymentStatus';
+import { useDialog } from './DialogProvider';
 
 function formatDate(dateStr) {
     if (!dateStr) return '-';
@@ -37,10 +38,12 @@ function getStatusColor(status) {
     }
 }
 
-export default function OrderDetailPage({ order, onBack, onEdit }) {
+export default function OrderDetailPage({ order, onBack, onEdit, isSuperadmin = false }) {
     if (!order) return null;
 
+    const { alertDialog } = useDialog();
     const [currentOrder, setCurrentOrder] = useState(order);
+    const [updatingStatus, setUpdatingStatus] = useState(false);
     const [showCloseModal, setShowCloseModal] = useState(false);
     const [showReopenModal, setShowReopenModal] = useState(false);
     const [settleAmount, setSettleAmount] = useState('');
@@ -50,6 +53,31 @@ export default function OrderDetailPage({ order, onBack, onEdit }) {
     const [loadingAction, setLoadingAction] = useState(false);
     const [actionError, setActionError] = useState('');
     const [copiedLink, setCopiedLink] = useState(false);
+
+    async function handleQuickStatusChange(newStatus) {
+        setUpdatingStatus(true);
+        try {
+            const res = await fetch(`/api/orders/${currentOrder.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: newStatus }),
+            });
+            const json = await res.json();
+            if (res.ok) {
+                setCurrentOrder(json);
+            } else {
+                await alertDialog({
+                    title: 'Gagal Memperbarui Status',
+                    message: json.error || 'Gagal memperbarui status pesanan.',
+                    variant: 'danger',
+                    icon: 'error_outline',
+                });
+            }
+        } catch (err) {
+            console.error(err);
+        }
+        setUpdatingStatus(false);
+    }
 
     function getTrackingWaUrl(ord) {
         const rawPhone = (ord.phone || '').replace(/[^0-9]/g, '');
@@ -312,28 +340,53 @@ Jika ada pertanyaan atau konfirmasi, silakan hubungi kami ya. Salam hangat dari 
                         Download Nota
                     </button>
 
-                    <button
-                        type="button"
-                        onClick={() => onEdit(currentOrder)}
-                        className="btn-primary"
-                        style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.3rem',
-                            padding: '0.35rem 0.85rem',
-                            fontSize: '0.8rem',
-                            fontWeight: 700,
-                            borderRadius: '8px',
-                            height: '34px',
-                            width: 'auto',
-                            whiteSpace: 'nowrap',
-                            flexShrink: 0
-                        }}
-                        title="Ubah data pesanan ini"
-                    >
-                        <span className="material-icons-round" style={{ fontSize: '1rem' }}>edit</span>
-                        Edit Pesanan
-                    </button>
+                    {isSuperadmin && onEdit ? (
+                        <button
+                            type="button"
+                            onClick={() => onEdit(currentOrder)}
+                            className="btn-primary"
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                padding: '0.35rem 0.85rem',
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                borderRadius: '8px',
+                                height: '34px',
+                                width: 'auto',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0
+                            }}
+                            title="Ubah data pesanan ini"
+                        >
+                            <span className="material-icons-round" style={{ fontSize: '1rem' }}>edit</span>
+                            Edit Pesanan
+                        </button>
+                    ) : (
+                        <select
+                            value={currentOrder.status}
+                            disabled={updatingStatus}
+                            onChange={(e) => handleQuickStatusChange(e.target.value)}
+                            title="Ubah Status Pesanan"
+                            style={{
+                                height: '34px',
+                                padding: '0 0.7rem',
+                                borderRadius: '8px',
+                                border: '1.5px solid #3b82f6',
+                                background: 'var(--bg-secondary)',
+                                color: 'var(--text-primary)',
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                cursor: updatingStatus ? 'wait' : 'pointer',
+                            }}
+                        >
+                            <option value="baru">Status: Baru</option>
+                            <option value="proses">Status: Diproses</option>
+                            <option value="selesai">Status: Selesai</option>
+                            <option value="dikirim">Status: Dikirim</option>
+                        </select>
+                    )}
 
                     <a
                         href={getTrackingWaUrl(currentOrder)}
@@ -388,22 +441,24 @@ Jika ada pertanyaan atau konfirmasi, silakan hubungi kami ya. Salam hangat dari 
                             </div>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => { setShowReopenModal(true); setActionError(''); }}
-                        className="btn-secondary"
-                        style={{
-                            fontSize: '0.82rem',
-                            padding: '0.45rem 1rem',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                            borderRadius: '8px'
-                        }}
-                    >
-                        <span className="material-icons-round" style={{ fontSize: '1rem' }}>restart_alt</span>
-                        Buka Kembali Tagihan
-                    </button>
+                    {isSuperadmin && (
+                        <button
+                            type="button"
+                            onClick={() => { setShowReopenModal(true); setActionError(''); }}
+                            className="btn-secondary"
+                            style={{
+                                fontSize: '0.82rem',
+                                padding: '0.45rem 1rem',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                borderRadius: '8px'
+                            }}
+                        >
+                            <span className="material-icons-round" style={{ fontSize: '1rem' }}>restart_alt</span>
+                            Buka Kembali Tagihan
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -432,26 +487,28 @@ Jika ada pertanyaan atau konfirmasi, silakan hubungi kami ya. Salam hangat dari 
                             </div>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={handleOpenCloseModal}
-                        style={{
-                            background: '#ea580c',
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: '8px',
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                            padding: '0.5rem 1rem',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem'
-                        }}
-                    >
-                        <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>handshake</span>
-                        Tutup Tagihan (Ikhlaskan Sisa)
-                    </button>
+                    {isSuperadmin && (
+                        <button
+                            type="button"
+                            onClick={handleOpenCloseModal}
+                            style={{
+                                background: '#ea580c',
+                                color: '#ffffff',
+                                border: 'none',
+                                borderRadius: '8px',
+                                fontSize: '0.82rem',
+                                fontWeight: 700,
+                                padding: '0.5rem 1rem',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem'
+                            }}
+                        >
+                            <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>handshake</span>
+                            Tutup Tagihan (Ikhlaskan Sisa)
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -930,7 +987,7 @@ Jika ada pertanyaan atau konfirmasi, silakan hubungi kami ya. Salam hangat dari 
                             </div>
 
                             {/* Tombol Tutup Tagihan jika masih ada sisa */}
-                            {paymentStatus.sisa > 0 && (
+                            {isSuperadmin && paymentStatus.sisa > 0 && (
                                 <div style={{ marginTop: '0.75rem' }}>
                                     <button
                                         type="button"

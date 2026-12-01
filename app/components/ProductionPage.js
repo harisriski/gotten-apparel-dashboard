@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useDialog } from './DialogProvider';
 
 const stageInfo = {
     desain: { icon: '🎨', label: 'Desain' },
@@ -22,6 +23,7 @@ const currentYear = new Date().getFullYear();
 const yearOptions = [{ value: '', label: 'Semua Tahun' }, ...Array.from({ length: 5 }, (_, i) => ({ value: String(currentYear - i), label: String(currentYear - i) }))];
 
 export default function ProductionPage({ onOrderClick, onAdd, onEdit }) {
+    const { confirmDialog } = useDialog();
     const [pipeline, setPipeline] = useState({});
     const [loading, setLoading] = useState(true);
     const [filterYear, setFilterYear] = useState('');
@@ -41,7 +43,15 @@ export default function ProductionPage({ onOrderClick, onAdd, onEdit }) {
     useEffect(() => { fetchPipeline(); }, [filterYear, filterMonth]);
 
     async function handleDelete(item) {
-        if (!confirm(`Hapus produksi "${item.title}" (${item.order_id})?`)) return;
+        const ok = await confirmDialog({
+            title: 'Hapus Item Produksi?',
+            message: `Produksi "${item.title}" (${item.order_id}) akan dihapus.`,
+            variant: 'danger',
+            icon: 'delete_outline',
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
         try {
             await fetch(`/api/production?id=${item.id}`, { method: 'DELETE' });
             fetchPipeline();

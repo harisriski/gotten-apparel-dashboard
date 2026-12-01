@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useDialog } from './DialogProvider';
 
 const categoryIcons = {
     kain: { icon: 'texture', label: '🧶 Kain & Bahan' },
@@ -9,7 +10,8 @@ const categoryIcons = {
     label: { icon: 'label', label: '🏷️ Label & Packaging' },
 };
 
-export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditStock }) {
+export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditStock, isSuperadmin = false }) {
+    const { confirmDialog } = useDialog();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -24,7 +26,15 @@ export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditS
     useEffect(() => { fetchData(); }, []);
 
     async function handleDeleteRaw(item) {
-        if (!confirm(`Hapus "${item.name}"?`)) return;
+        const ok = await confirmDialog({
+            title: 'Hapus Bahan Baku?',
+            message: `Item bahan baku "${item.name}" akan dihapus permanen dari inventaris.`,
+            variant: 'danger',
+            icon: 'delete_outline',
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
         try {
             await fetch(`/api/inventory?id=${item.id}`, { method: 'DELETE' });
             fetchData();
@@ -32,7 +42,15 @@ export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditS
     }
 
     async function handleDeleteStock(item) {
-        if (!confirm(`Hapus stok "${item.product} - ${item.color}"?`)) return;
+        const ok = await confirmDialog({
+            title: 'Hapus Stok Kaos Jadi?',
+            message: `Stok "${item.product} - ${item.color}" akan dihapus permanen dari inventaris.`,
+            variant: 'danger',
+            icon: 'delete_outline',
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
         try {
             await fetch(`/api/inventory?id=${item.id}&type=finished_stock`, { method: 'DELETE' });
             fetchData();
@@ -54,10 +72,12 @@ export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditS
             {/* Raw Materials Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
                 <h3 style={{ fontSize: '1rem', fontWeight: 600 }}>📦 Bahan Baku</h3>
-                <button className="btn-add" onClick={onAddRaw}>
-                    <span className="material-icons-round" style={{ fontSize: '1rem' }}>add</span>
-                    Tambah Bahan
-                </button>
+                {isSuperadmin && (
+                    <button className="btn-add" onClick={onAddRaw}>
+                        <span className="material-icons-round" style={{ fontSize: '1rem' }}>add</span>
+                        Tambah Bahan
+                    </button>
+                )}
             </div>
 
             <div className="inv-grid">
@@ -79,12 +99,16 @@ export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditS
                                         <span className={`inv-item-status ${item.status}`}>
                                             {item.status === 'ok' ? 'Aman' : item.status === 'low' ? 'Menipis' : 'Kritis!'}
                                         </span>
-                                        <button className="action-btn" onClick={() => onEditRaw(item)} title="Edit" style={{ padding: '0.15rem' }}>
-                                            <span className="material-icons-round" style={{ fontSize: '1rem' }}>edit</span>
-                                        </button>
-                                        <button className="action-btn" onClick={() => handleDeleteRaw(item)} title="Hapus" style={{ padding: '0.15rem' }}>
-                                            <span className="material-icons-round" style={{ fontSize: '1rem' }}>delete</span>
-                                        </button>
+                                        {isSuperadmin && (
+                                            <>
+                                                <button className="action-btn" onClick={() => onEditRaw(item)} title="Edit" style={{ padding: '0.15rem' }}>
+                                                    <span className="material-icons-round" style={{ fontSize: '1rem' }}>edit</span>
+                                                </button>
+                                                <button className="action-btn" onClick={() => handleDeleteRaw(item)} title="Hapus" style={{ padding: '0.15rem' }}>
+                                                    <span className="material-icons-round" style={{ fontSize: '1rem' }}>delete</span>
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             ))}
@@ -102,10 +126,12 @@ export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditS
             <div className="content-card full-width" style={{ marginTop: '1.5rem' }}>
                 <div className="card-header">
                     <h3>👕 Stok Kaos Jadi</h3>
-                    <button className="btn-add" onClick={onAddStock}>
-                        <span className="material-icons-round" style={{ fontSize: '1rem' }}>add</span>
-                        Tambah Stok
-                    </button>
+                    {isSuperadmin && (
+                        <button className="btn-add" onClick={onAddStock}>
+                            <span className="material-icons-round" style={{ fontSize: '1rem' }}>add</span>
+                            Tambah Stok
+                        </button>
+                    )}
                 </div>
                 <div className="table-responsive">
                     <table className="data-table">
@@ -133,13 +159,19 @@ export default function InventoryPage({ onAddRaw, onEditRaw, onAddStock, onEditS
                                                 </span>
                                             </td>
                                             <td>
-                                                <button className="action-btn" onClick={() => onEditStock(item)} title="Edit">
-                                                    <span className="material-icons-round">edit</span>
-                                                </button>
-                                                {' '}
-                                                <button className="action-btn" onClick={() => handleDeleteStock(item)} title="Hapus" style={{ marginLeft: '0.25rem' }}>
-                                                    <span className="material-icons-round">delete</span>
-                                                </button>
+                                                {isSuperadmin ? (
+                                                    <>
+                                                        <button className="action-btn" onClick={() => onEditStock(item)} title="Edit">
+                                                            <span className="material-icons-round">edit</span>
+                                                        </button>
+                                                        {' '}
+                                                        <button className="action-btn" onClick={() => handleDeleteStock(item)} title="Hapus" style={{ marginLeft: '0.25rem' }}>
+                                                            <span className="material-icons-round">delete</span>
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Read-Only</span>
+                                                )}
                                             </td>
                                         </tr>
                                     );

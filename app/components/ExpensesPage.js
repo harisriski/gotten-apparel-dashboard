@@ -55,7 +55,7 @@ function getTodayStr() {
     return new Date().toISOString().split('T')[0];
 }
 
-export default function ExpensesPage() {
+export default function ExpensesPage({ isSuperadmin = false }) {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -509,10 +509,12 @@ export default function ExpensesPage() {
                     </p>
                 </div>
 
-                <button className="btn-add" onClick={openAddExpense} style={{ padding: '0.55rem 1.15rem' }}>
-                    <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
-                    Tambah Biaya
-                </button>
+                {isSuperadmin && (
+                    <button className="btn-add" onClick={openAddExpense} style={{ padding: '0.55rem 1.15rem' }}>
+                        <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
+                        Tambah Biaya
+                    </button>
+                )}
             </div>
 
             {/* ── FILTER BAR (WORK ORDER / ARUS KAS / PESANAN STYLE) ── */}
@@ -740,49 +742,51 @@ export default function ExpensesPage() {
                         </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                        <button
-                            onClick={openTransfer}
-                            style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.35rem',
-                                padding: '0.48rem 0.85rem',
-                                borderRadius: '8px',
-                                border: '1px solid rgba(59, 130, 246, 0.35)',
-                                background: 'rgba(59, 130, 246, 0.12)',
-                                color: '#3b82f6',
-                                fontWeight: 600,
-                                fontSize: '0.82rem',
-                                cursor: 'pointer',
-                            }}
-                            title="Pindahkan saldo antara Kas Bank dan Cash"
-                        >
-                            <span className="material-icons-round" style={{ fontSize: '1rem' }}>swap_horiz</span>
-                            Pindah Dana
-                        </button>
+                    {isSuperadmin && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            <button
+                                onClick={openTransfer}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem',
+                                    padding: '0.48rem 0.85rem',
+                                    borderRadius: '8px',
+                                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                                    background: 'rgba(59, 130, 246, 0.12)',
+                                    color: '#3b82f6',
+                                    fontWeight: 600,
+                                    fontSize: '0.82rem',
+                                    cursor: 'pointer',
+                                }}
+                                title="Pindahkan saldo antara Kas Bank dan Cash"
+                            >
+                                <span className="material-icons-round" style={{ fontSize: '1rem' }}>swap_horiz</span>
+                                Pindah Dana
+                            </button>
 
-                        <button
-                            onClick={openSettings}
-                            style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.35rem',
-                                padding: '0.48rem 0.85rem',
-                                borderRadius: '8px',
-                                border: '1px solid var(--border-hover)',
-                                background: 'var(--bg-secondary)',
-                                color: 'var(--text-primary)',
-                                fontWeight: 600,
-                                fontSize: '0.82rem',
-                                cursor: 'pointer',
-                            }}
-                            title="Atur nominal awal Bank, Cash, dan Tanggal Mulai"
-                        >
-                            <span className="material-icons-round" style={{ fontSize: '1rem' }}>tune</span>
-                            Edit Saldo Awal
-                        </button>
-                    </div>
+                            <button
+                                onClick={openSettings}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem',
+                                    padding: '0.48rem 0.85rem',
+                                    borderRadius: '8px',
+                                    border: '1px solid var(--border-hover)',
+                                    background: 'var(--bg-secondary)',
+                                    color: 'var(--text-primary)',
+                                    fontWeight: 600,
+                                    fontSize: '0.82rem',
+                                    cursor: 'pointer',
+                                }}
+                                title="Atur nominal awal Bank, Cash, dan Tanggal Mulai"
+                            >
+                                <span className="material-icons-round" style={{ fontSize: '1rem' }}>tune</span>
+                                Edit Saldo Awal
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {/* 2 Bagian Utama: Bank & Cash */}
@@ -886,7 +890,7 @@ export default function ExpensesPage() {
                         </div>
                     </div>
 
-                    {bal.unallocatedProfit !== 0 && (
+                    {isSuperadmin && bal.unallocatedProfit !== 0 && (
                         <button
                             onClick={openAllocate}
                             style={{
@@ -1129,35 +1133,41 @@ export default function ExpensesPage() {
                                                     - {formatCurrency(item.amount)}
                                                 </td>
                                                 <td style={{ padding: '0.75rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                                    <button
-                                                        onClick={() => openEditExpense(item)}
-                                                        style={{
-                                                            background: 'transparent',
-                                                            border: '1px solid var(--border-hover)',
-                                                            borderRadius: '6px',
-                                                            padding: '0.3rem 0.45rem',
-                                                            color: 'var(--text-secondary)',
-                                                            cursor: 'pointer',
-                                                            marginRight: '0.35rem',
-                                                        }}
-                                                        title="Edit biaya"
-                                                    >
-                                                        <span className="material-icons-round" style={{ fontSize: '1rem', verticalAlign: 'middle' }}>edit</span>
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setDeleteTarget(item)}
-                                                        style={{
-                                                            background: 'rgba(239, 68, 68, 0.1)',
-                                                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                                                            borderRadius: '6px',
-                                                            padding: '0.3rem 0.45rem',
-                                                            color: '#ef4444',
-                                                            cursor: 'pointer',
-                                                        }}
-                                                        title="Hapus biaya"
-                                                    >
-                                                        <span className="material-icons-round" style={{ fontSize: '1rem', verticalAlign: 'middle' }}>delete</span>
-                                                    </button>
+                                                    {isSuperadmin ? (
+                                                        <>
+                                                            <button
+                                                                onClick={() => openEditExpense(item)}
+                                                                style={{
+                                                                    background: 'transparent',
+                                                                    border: '1px solid var(--border-hover)',
+                                                                    borderRadius: '6px',
+                                                                    padding: '0.3rem 0.45rem',
+                                                                    color: 'var(--text-secondary)',
+                                                                    cursor: 'pointer',
+                                                                    marginRight: '0.35rem',
+                                                                }}
+                                                                title="Edit biaya"
+                                                            >
+                                                                <span className="material-icons-round" style={{ fontSize: '1rem', verticalAlign: 'middle' }}>edit</span>
+                                                            </button>
+                                                            <button
+                                                                onClick={() => setDeleteTarget(item)}
+                                                                style={{
+                                                                    background: 'rgba(239, 68, 68, 0.1)',
+                                                                    border: '1px solid rgba(239, 68, 68, 0.25)',
+                                                                    borderRadius: '6px',
+                                                                    padding: '0.3rem 0.45rem',
+                                                                    color: '#ef4444',
+                                                                    cursor: 'pointer',
+                                                                }}
+                                                                title="Hapus biaya"
+                                                            >
+                                                                <span className="material-icons-round" style={{ fontSize: '1rem', verticalAlign: 'middle' }}>delete</span>
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Read-Only</span>
+                                                    )}
                                                 </td>
                                             </tr>
                                         );
@@ -1266,20 +1276,24 @@ export default function ExpensesPage() {
                                                     {tr.cash_delta > 0 ? `+${formatCurrency(tr.cash_delta)}` : formatCurrency(tr.cash_delta)}
                                                 </td>
                                                 <td style={{ padding: '0.6rem 0.55rem', textAlign: 'center' }}>
-                                                    <button
-                                                        onClick={() => setDeleteTransferTarget(tr)}
-                                                        style={{
-                                                            background: 'transparent',
-                                                            border: '1px solid rgba(239,68,68,0.3)',
-                                                            borderRadius: '6px',
-                                                            padding: '0.2rem 0.4rem',
-                                                            color: '#ef4444',
-                                                            cursor: 'pointer',
-                                                        }}
-                                                        title="Batalkan / hapus riwayat ini"
-                                                    >
-                                                        <span className="material-icons-round" style={{ fontSize: '0.95rem', verticalAlign: 'middle' }}>delete</span>
-                                                    </button>
+                                                    {isSuperadmin ? (
+                                                        <button
+                                                            onClick={() => setDeleteTransferTarget(tr)}
+                                                            style={{
+                                                                background: 'transparent',
+                                                                border: '1px solid rgba(239,68,68,0.3)',
+                                                                borderRadius: '6px',
+                                                                padding: '0.2rem 0.4rem',
+                                                                color: '#ef4444',
+                                                                cursor: 'pointer',
+                                                            }}
+                                                            title="Batalkan / hapus riwayat ini"
+                                                        >
+                                                            <span className="material-icons-round" style={{ fontSize: '0.95rem', verticalAlign: 'middle' }}>delete</span>
+                                                        </button>
+                                                    ) : (
+                                                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>-</span>
+                                                    )}
                                                 </td>
                                             </tr>
                                         ))}

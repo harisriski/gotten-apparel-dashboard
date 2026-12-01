@@ -1,5 +1,7 @@
 import getDb from '@/lib/db';
 import { NextResponse } from 'next/server';
+import { requireSuperadmin } from '@/lib/auth';
+import { extractDesignUrls, deleteUnusedDesignFiles } from '@/lib/cleanupDesigns';
 
 export async function GET(request) {
     try {
@@ -53,6 +55,9 @@ export async function GET(request) {
 
 export async function POST(request) {
     try {
+        const { errorResponse } = requireSuperadmin(request);
+        if (errorResponse) return errorResponse;
+
         const db = getDb();
         const body = await request.json();
         const { action, id } = body;
@@ -129,10 +134,17 @@ export async function POST(request) {
 
             const custName = order.customer ? order.customer.trim() : '';
 
+            // Collect design files from linked work orders before permanent delete
+            const linkedWos = db.prepare('SELECT designs FROM work_orders WHERE order_id = ?').all(id);
+            const designUrlsToCleanup = linkedWos.flatMap(wo => extractDesignUrls(wo.designs));
+
             // Permanently delete linked records
             db.prepare('DELETE FROM transactions WHERE order_id = ?').run(id);
             db.prepare('DELETE FROM work_orders WHERE order_id = ?').run(id);
             db.prepare('DELETE FROM orders WHERE id = ?').run(id);
+
+            // Delete orphaned design files from public/uploads/designs/
+            deleteUnusedDesignFiles(db, designUrlsToCleanup);
 
             // If customer has no active orders left, remove from customers table
             if (custName) {
@@ -154,10 +166,17 @@ export async function POST(request) {
         }
 
         if (action === 'destroy_all') {
+            // Collect design files from all trashed work orders before permanent delete
+            const trashedWos = db.prepare('SELECT designs FROM work_orders WHERE deleted_at IS NOT NULL').all();
+            const designUrlsToCleanup = trashedWos.flatMap(wo => extractDesignUrls(wo.designs));
+
             // Delete all trashed records permanently
             db.prepare('DELETE FROM transactions WHERE deleted_at IS NOT NULL').run();
             db.prepare('DELETE FROM work_orders WHERE deleted_at IS NOT NULL').run();
             db.prepare('DELETE FROM orders WHERE deleted_at IS NOT NULL').run();
+
+            // Delete orphaned design files from public/uploads/designs/
+            deleteUnusedDesignFiles(db, designUrlsToCleanup);
 
             // Clean orphan customers with no active orders
             db.prepare(`
