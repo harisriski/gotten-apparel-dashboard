@@ -20,7 +20,7 @@ export default function Hero() {
       <div className={`${styles.container} ${styles.heroContent}`}>
         <div className={styles.heroBadge}>
           <span className={styles.heroBadgeDot} />
-          <span>Klaten Sportswear Specialist • Est. 2018</span>
+          <span>Klaten Custom Jersey & Apparel • Est. 2018</span>
         </div>
 
         <div className={styles.heroTagline}>
@@ -28,29 +28,28 @@ export default function Hero() {
         </div>
 
         <h1 className={styles.heroHeadline}>
-          Custom Jersey <br />
-          <span className={styles.heroHeadlineGradient}>Dri-Fit 1 Stel</span>
+          Custom Jersey &amp; <br />
+          <span className={styles.heroHeadlineGradient}>Konveksi Apparel</span>
         </h1>
 
         <p className={styles.heroDescription}>
-          Spesialis pembuatan jersey olahraga full printing berkualitas premium untuk tim, sekolah, kampus, dan instansi.
-          Bahan <strong>dri-fit original</strong>, jahitan rapi, dan warna tahan lama langsung dari workshop Klaten.
+          Spesialis pembuatan <strong>jersey olahraga full printing</strong> sebagai layanan utama — juga melayani pembuatan custom <strong>Kaos, Kemeja PDH/PDL, Hoodie, Baju Olahraga</strong>, hingga seragam tim, sekolah, kampus, &amp; instansi langsung dari workshop Klaten.
         </p>
 
         <div className={styles.heroCtas}>
           <a
-            href={waLink('Halo Gotten Indonesia, saya ingin pesan jersey tim kami.')}
+            href={waLink('Halo Gotten Indonesia, saya ingin konsultasi pesanan custom jersey / apparel.')}
             target="_blank"
             rel="noopener noreferrer"
             className={styles.btnPrimary}
           >
             <span className="material-icons-round">chat</span>
-            <span>Pesan via WhatsApp</span>
+            <span>Konsultasi via WhatsApp</span>
           </a>
 
           <a href="#harga" className={styles.btnSecondary}>
             <span className="material-icons-round">sports_soccer</span>
-            <span>Lihat 5 Model & Harga</span>
+            <span>Lihat Paket Jersey</span>
           </a>
         </div>
       </div>

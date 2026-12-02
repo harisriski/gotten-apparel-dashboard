@@ -127,9 +127,9 @@ export async function GET(request) {
             const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(row.order_id);
             if (!order || order.deleted_at) continue;
 
-            // All transactions linked to this order
+            // All active transactions linked to this order
             const orderTxs = db.prepare(`
-                SELECT * FROM transactions WHERE order_id = ? ORDER BY date ASC
+                SELECT * FROM transactions WHERE order_id = ? AND deleted_at IS NULL ORDER BY date ASC
             `).all(row.order_id);
 
             // Total HPP = sum of amount_out where category_group = 'HPP'
@@ -141,7 +141,8 @@ export async function GET(request) {
             const totalIncome = orderTxs
                 .reduce((sum, t) => sum + (t.amount_in || 0), 0);
 
-            const labaBersih = (order.price || 0) - totalHpp;
+            // Laba Bersih aktual berbasis uang masuk nyata (DP + Pelunasan - HPP)
+            const labaBersih = totalIncome - totalHpp;
             const margin = order.price > 0 ? (labaBersih / order.price) * 100 : 0;
             const isLunas = totalIncome >= (order.price || 0);
 

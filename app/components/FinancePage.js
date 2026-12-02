@@ -5,7 +5,8 @@ import Chart from 'chart.js/auto';
 import { useDialog } from './DialogProvider';
 
 function formatCurrency(num) {
-    return 'Rp ' + num.toLocaleString('id-ID');
+    const n = Number(num) || 0;
+    return (n < 0 ? '-Rp ' : 'Rp ') + Math.abs(n).toLocaleString('id-ID');
 }
 
 function AnimatedValue({ target, prefix = '' }) {

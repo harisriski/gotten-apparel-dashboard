@@ -4,6 +4,7 @@ import Hero from './components/landing/Hero';
 import Stats from './components/landing/Stats';
 import ProductionDetails from './components/landing/ProductionDetails';
 import Pricing from './components/landing/Pricing';
+import CustomApparel from './components/landing/CustomApparel';
 import Steps from './components/landing/Steps';
 import Portfolio from './components/landing/Portfolio';
 import Contact from './components/landing/Contact';
@@ -18,6 +19,7 @@ export default function LandingPage() {
       <Stats />
       <ProductionDetails />
       <Pricing />
+      <CustomApparel />
       <Steps />
       <Portfolio />
       <Contact />

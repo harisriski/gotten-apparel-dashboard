@@ -18,19 +18,30 @@ function specIcon(label) {
   if (l.includes('desain') || l.includes('kustomisasi')) return 'auto_awesome';
   if (l.includes('warna')) return 'color_lens';
   if (l.includes('cetak') || l.includes('atasan') || l.includes('print')) return 'brush';
+  if (l.includes('upgrade') || l.includes('material')) return 'layers';
   return 'palette';
 }
 
 export default function ModelShowcase() {
   const defaultModel = JERSEY_MODELS.find((m) => m.isPopular) || JERSEY_MODELS[0];
   const [activeId, setActiveId] = useState(defaultModel.id);
+  const [activeVariantId, setActiveVariantId] = useState(defaultModel.variants?.[0]?.id || null);
 
   const model = JERSEY_MODELS.find((m) => m.id === activeId) || defaultModel;
   const isPremium = Boolean(model.isPremium);
+  const activeVariant = model.variants
+    ? (model.variants.find((v) => v.id === activeVariantId) || model.variants[0])
+    : null;
+
+  const displayPriceFormatted = activeVariant ? activeVariant.priceFormatted : model.priceFormatted;
+  const displayUnit = activeVariant ? activeVariant.unit : model.unit;
+  const displaySpecs = activeVariant ? activeVariant.specs : model.specs;
+  const displayWaMessage = activeVariant ? activeVariant.waMessage : model.waMessage;
+  const displayButtonName = activeVariant ? `${model.name} (${activeVariant.label})` : model.name;
 
   return (
     <div className={styles.showcase}>
-      {/* Model Tabs (5 Packages) */}
+      {/* Model Tabs (8 Packages) */}
       <div className={styles.modelTabs} role="tablist" aria-label="Pilih model jersey">
         {JERSEY_MODELS.map((m) => {
           const active = m.id === activeId;
@@ -48,14 +59,17 @@ export default function ModelShowcase() {
               aria-selected={active}
               aria-controls="model-panel"
               className={cls}
-              onClick={() => setActiveId(m.id)}
+              onClick={() => {
+                setActiveId(m.id);
+                setActiveVariantId(m.variants?.[0]?.id || null);
+              }}
             >
               {m.isPopular && <span className={styles.modelTabFlag}>Populer</span>}
               {m.isPremium && (
                 <span className={`${styles.modelTabFlag} ${styles.modelTabFlagPremium}`}>Eksklusif</span>
               )}
               <span className={styles.modelTabName}>{m.name}</span>
-              <span className={styles.modelTabPrice}>Rp {m.priceFormatted}</span>
+              <span className={styles.modelTabPrice}>{m.tabPriceLabel || `Rp ${m.priceFormatted}`}</span>
             </button>
           );
         })}
@@ -118,10 +132,14 @@ export default function ModelShowcase() {
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#0f172a' }}>
               🔄 Tampak Belakang
             </span>
-            <span style={{ color: '#cbd5e1' }}>•</span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#0f172a' }}>
-              🩳 Celana Lengkap
-            </span>
+            {!model.isTopOnly && (
+              <>
+                <span style={{ color: '#cbd5e1' }}>•</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#0f172a' }}>
+                  🩳 Celana Lengkap
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -131,19 +149,64 @@ export default function ModelShowcase() {
           <h3 className={styles.infoName}>{model.name}</h3>
           <p className={styles.infoTagline}>{model.tagline}</p>
 
+          {model.variants && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '1rem' }}>
+              {model.variants.map((v) => {
+                const isSelected = activeVariant?.id === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setActiveVariantId(v.id)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      padding: '0.55rem 0.95rem',
+                      borderRadius: '10px',
+                      border: isSelected ? '1px solid #059669' : '1px solid #cbd5e1',
+                      background: isSelected ? '#059669' : '#ffffff',
+                      color: isSelected ? '#ffffff' : '#334155',
+                      fontWeight: 700,
+                      fontSize: '0.84rem',
+                      cursor: 'pointer',
+                      boxShadow: isSelected ? '0 4px 12px rgba(5, 150, 105, 0.25)' : 'none',
+                      transition: 'all 0.2s ease',
+                    }}
+                  >
+                    <span>{v.label}</span>
+                    <span style={{ opacity: isSelected ? 0.95 : 0.85, fontWeight: 600 }}>
+                      — Rp {v.priceFormatted}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className={styles.infoPrice}>
             <span className={styles.infoCurrency}>Rp</span>
-            <span className={styles.infoPriceNumber}>{model.priceFormatted}</span>
-            <span className={styles.infoPriceUnit}>{model.unit}</span>
+            <span className={styles.infoPriceNumber}>{displayPriceFormatted}</span>
+            <span className={styles.infoPriceUnit}>{displayUnit}</span>
             <span className={styles.infoPriceNote}>
-              Baju + celana
-              <br />
-              siap tanding
+              {model.isTopOnly ? (
+                <>
+                  Atasan saja
+                  <br />
+                  Full Print
+                </>
+              ) : (
+                <>
+                  Baju + celana
+                  <br />
+                  siap tanding
+                </>
+              )}
             </span>
           </div>
 
           <ul className={styles.specGrid}>
-            {model.specs.map((s) => (
+            {displaySpecs.map((s) => (
               <li key={s.label} className={styles.specItem}>
                 <span className={`material-icons-round ${styles.specIcon}`}>{specIcon(s.label)}</span>
                 <div>
@@ -157,14 +220,14 @@ export default function ModelShowcase() {
           <div className={styles.infoActions}>
             <a
               id={`order-${model.id}`}
-              href={waLink(model.waMessage)}
+              href={waLink(displayWaMessage)}
               target="_blank"
               rel="noopener noreferrer"
               className={`${styles.btnPrimary} ${isPremium ? styles.btnPremium : ''}`}
               style={{ width: '100%', justifyContent: 'center', padding: '1rem' }}
             >
               <span className="material-icons-round">chat</span>
-              <span>Pesan {model.name} via WhatsApp</span>
+              <span>Pesan {displayButtonName} via WhatsApp</span>
             </a>
             <div className={styles.infoMeta}>
               <span><span className="material-icons-round">check</span>Gratis desain</span>

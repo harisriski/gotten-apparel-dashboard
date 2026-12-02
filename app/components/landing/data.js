@@ -3,7 +3,7 @@
 export const WA_NUMBER = '6285640537027';
 export const WA_DISPLAY = '+62 856-4053-7027';
 
-export function waLink(message = 'Halo Gotten, saya mau tanya tentang custom jersey.') {
+export function waLink(message = 'Halo Gotten Indonesia, saya mau konsultasi custom jersey atau konveksi apparel.') {
     return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
@@ -23,7 +23,6 @@ export const NAV_LINKS = [
     { href: '#produksi', label: 'Kualitas' },
     { href: '#harga', label: 'Harga' },
     { href: '#size-chart', label: 'Size Chart' },
-    { href: '#cara-pesan', label: 'Cara Pesan' },
     { href: '#portofolio', label: 'Portofolio' },
     { href: '#kontak', label: 'Kontak' },
 ];
@@ -228,6 +227,100 @@ export const JERSEY_MODELS = [
         ],
         waMessage: 'Halo Gotten Indonesia, saya ingin pesan Premium Package (Rp 200.000/stel). Mohon info konsultasi desain dan pemesanannya.',
     },
+    {
+        id: 'shirt-only',
+        name: 'Shirt Only',
+        badge: 'Atasan Full Print',
+        tier: 'Atasan Saja • 2 Pilihan Bahan',
+        isTopOnly: true,
+        tabPriceLabel: 'Mulai Rp 80.000',
+        price: 100000,
+        priceFormatted: '100.000',
+        unit: '/ Pcs',
+        tagline: 'Atasan jersey full print bebas motif, warna, dan desain — tersedia pilihan bahan Dryfit Grade A & Grade C.',
+        image: '/landing/gotten/fix/Landing Page/Package Option/SHIRT ONLY.png',
+        variants: [
+            {
+                id: 'grade-a',
+                label: 'Grade A',
+                price: 100000,
+                priceFormatted: '100.000',
+                unit: '/ Pcs',
+                specs: [
+                    { label: 'Pilihan Bahan', value: 'BAHAN DRYFIT GRADE A (MILANO GRADE A ANTI UV, MICRO, RHABIT, AIRWALK ETC)' },
+                    { label: 'Tipe Paket', value: 'ATASAN SAJA & FULL PRINT' },
+                    { label: 'Kustomisasi Desain', value: 'MOTIF, WARNA, DAN DESAIN SESUAI KEINGINAN' },
+                    { label: 'Upgrade Material', value: 'MATERIAL JACQUARD & EMBOSS +10.000' },
+                    { label: 'Model Kerah', value: 'COLLAR (KRAH) TIPE B' },
+                    { label: 'Pengemasan', value: 'PACKING PLASTIC ZIPPER' },
+                ],
+                waMessage: 'Halo Gotten Indonesia, saya ingin pesan Paket Shirt Only Grade A (Rp 100.000/pcs). Mohon info konsultasi desain dan pemesanannya.',
+            },
+            {
+                id: 'grade-c',
+                label: 'Grade C',
+                price: 80000,
+                priceFormatted: '80.000',
+                unit: '/ Pcs',
+                specs: [
+                    { label: 'Pilihan Bahan', value: 'BAHAN DRYFIT MILANO GRADE C' },
+                    { label: 'Tipe Paket', value: 'ATASAN SAJA & FULL PRINT' },
+                    { label: 'Kustomisasi Desain', value: 'MOTIF, WARNA, DAN DESAIN SESUAI KEINGINAN' },
+                    { label: 'Model Kerah', value: 'COLLAR (KRAH) TIPE B' },
+                    { label: 'Pengemasan', value: 'PACKING PLASTIC ZIPPER' },
+                ],
+                waMessage: 'Halo Gotten Indonesia, saya ingin pesan Paket Shirt Only Grade C (Rp 80.000/pcs). Mohon info konsultasi desain dan pemesanannya.',
+            },
+        ],
+        specs: [
+            { label: 'Pilihan Bahan', value: 'BAHAN DRYFIT GRADE A (MILANO GRADE A ANTI UV, MICRO, RHABIT, AIRWALK ETC)' },
+            { label: 'Tipe Paket', value: 'ATASAN SAJA & FULL PRINT' },
+            { label: 'Kustomisasi Desain', value: 'MOTIF, WARNA, DAN DESAIN SESUAI KEINGINAN' },
+            { label: 'Upgrade Material', value: 'MATERIAL JACQUARD & EMBOSS +10.000' },
+            { label: 'Model Kerah', value: 'COLLAR (KRAH) TIPE B' },
+            { label: 'Pengemasan', value: 'PACKING PLASTIC ZIPPER' },
+        ],
+        waMessage: 'Halo Gotten Indonesia, saya ingin pesan Paket Shirt Only Grade A (Rp 100.000/pcs). Mohon info konsultasi desain dan pemesanannya.',
+    },
+    {
+        id: 'basketball-jersey',
+        name: 'Basketball Jersey',
+        badge: 'Basket 1 Stel',
+        tier: 'Basketball Series',
+        isTopOnly: false,
+        price: 125000,
+        priceFormatted: '125.000',
+        unit: '/ 1 Stel',
+        tagline: 'Setelan jersey basket atasan full print dan celana kain warna dengan bahan Dryfit Grade A.',
+        image: '/landing/gotten/fix/Landing Page/Package Option/BASKETBALL JERSEY.png',
+        specs: [
+            { label: 'Pilihan Bahan', value: 'BAHAN DRYFIT GRADE A (MILANO GRADE A ANTI UV, MICRO, RHABIT, AIRWALK ETC)' },
+            { label: 'Tipe Paket', value: 'ATASAN FULL PRINT & CELANA KAIN WARNA' },
+            { label: 'Kustomisasi Desain', value: 'MOTIF, WARNA, DAN DESAIN SESUAI KEINGINAN' },
+            { label: 'Model Kerah', value: 'COLLAR (KRAH) TIPE B' },
+            { label: 'Pengemasan', value: 'PACKING PLASTIC ZIPPER' },
+        ],
+        waMessage: 'Halo Gotten Indonesia, saya ingin pesan Paket Basketball Jersey (Rp 125.000/stel). Mohon info konsultasi desain dan pemesanannya.',
+    },
+    {
+        id: 'baseball-jersey',
+        name: 'Baseball Jersey',
+        badge: 'Baseball Series',
+        tier: 'Atasan Full Print',
+        isTopOnly: true,
+        price: 120000,
+        priceFormatted: '120.000',
+        unit: '/ Pcs',
+        tagline: 'Jersey baseball atasan full print bebas motif, warna, dan desain dengan bahan Dryfit Grade A.',
+        image: '/landing/gotten/fix/Landing Page/Package Option/BASEBALL JERSEY.png',
+        specs: [
+            { label: 'Pilihan Bahan', value: 'BAHAN DRYFIT GRADE A (MILANO GRADE A ANTI UV, MICRO, RHABIT, AIRWALK ETC)' },
+            { label: 'Tipe Paket', value: 'ATASAN FULL PRINT' },
+            { label: 'Kustomisasi Desain', value: 'MOTIF, WARNA, DAN DESAIN SESUAI KEINGINAN' },
+            { label: 'Pengemasan', value: 'PACKING PLASTIC ZIPPER' },
+        ],
+        waMessage: 'Halo Gotten Indonesia, saya ingin pesan Paket Baseball Jersey (Rp 120.000/pcs). Mohon info konsultasi desain dan pemesanannya.',
+    },
 ];
 
 export const INCLUDES = [
@@ -316,4 +409,62 @@ export const CLIENTS = [
     'SMAGA Klaten',
     'Ulil Albab',
     'Bhayanghara',
+];
+
+export const CUSTOM_APPAREL_PRODUCTS = [
+    {
+        id: 'kaos-custom',
+        badge: 'Best Seller',
+        title: 'Kaos Custom',
+        subtitle: 'Cotton Combed 24s / 30s • Sablon DTF & Plastisol',
+        description: 'Cocok untuk kaos komunitas, event, merchandise brand, hingga seragam kasual tim. Bahan adem, jahitan rantai rapi, dan sablon awet.',
+        highlights: ['Cotton Combed 24s / 30s', 'Sablon DTF / Plastisol', 'Bebas Custom Desain & Warna'],
+        images: [
+            '/landing/web/apparel/kaos-1.webp',
+            '/landing/web/apparel/kaos-2.webp',
+            '/landing/web/apparel/kaos-3.webp',
+            '/landing/web/apparel/kaos-4.webp',
+            '/landing/web/apparel/kaos-5.webp',
+        ],
+        waMessage: 'Halo Gotten Indonesia, saya ingin konsultasi dan tanya harga pembuatan Kaos Custom.',
+    },
+    {
+        id: 'pdh-lengan-panjang',
+        badge: 'Organisasi & Kantor',
+        title: 'Kemeja PDH Lengan Panjang',
+        subtitle: 'American / Nagata Drill • Bordir Komputer Presisi',
+        description: 'Seragam formal lapangan untuk organisasi mahasiswa, perusahaan, instansi, dan komunitas. Potongan tegas dengan bordir logo tajam.',
+        highlights: ['Kain Drill Premium', 'Bordir Komputer Rapi', 'Custom Saku & Skoder'],
+        images: [
+            '/landing/web/apparel/pdh-panjang-1.webp',
+            '/landing/web/apparel/pdh-panjang-2.webp',
+        ],
+        waMessage: 'Halo Gotten Indonesia, saya ingin konsultasi dan tanya harga Kemeja PDH Lengan Panjang.',
+    },
+    {
+        id: 'pdh-lengan-pendek',
+        badge: 'Seragam Kerja',
+        title: 'Kemeja PDH Lengan Pendek',
+        subtitle: 'Drill / Ripstop • Nyaman Dipakai Harian',
+        description: 'Pilihan praktis dan elegan untuk seragam kerja harian, panitia event, dan tim operasional. Kombinasi warna dan bordir bisa disesuaikan.',
+        highlights: ['Adem & Kuat', 'Kombinasi Warna Custom', 'Jahitan Standar Konveksi'],
+        images: [
+            '/landing/web/apparel/pdh-pendek-1.webp',
+        ],
+        waMessage: 'Halo Gotten Indonesia, saya ingin konsultasi dan tanya harga Kemeja PDH Lengan Pendek.',
+    },
+    {
+        id: 'hoodie-jaket',
+        badge: 'Outerwear Custom',
+        title: 'Hoodie & Jaket Custom',
+        subtitle: 'Cotton Fleece Tebal • Sablon / Bordir Tim',
+        description: 'Hoodie, crewneck, dan jaket custom untuk angkatan sekolah, komunitas, brand lokal, maupun merchandise eksklusif.',
+        highlights: ['Cotton Fleece Lembut', 'Sablon / Bordir Custom', 'Finishing Rib & Tali Rapi'],
+        images: [
+            '/landing/web/apparel/hoodie-1.webp',
+            '/landing/web/apparel/hoodie-2.webp',
+            '/landing/web/apparel/hoodie-3.webp',
+        ],
+        waMessage: 'Halo Gotten Indonesia, saya ingin konsultasi dan tanya harga pembuatan Hoodie / Jaket Custom.',
+    },
 ];

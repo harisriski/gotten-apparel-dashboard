@@ -97,13 +97,13 @@ export default function Navbar() {
             </Link>
 
             <a
-              href={waLink('Halo Gotten Indonesia, saya ingin konsultasi order custom jersey.')}
+              href={waLink('Halo Gotten Indonesia, saya ingin konsultasi order custom jersey / apparel.')}
               target="_blank"
               rel="noopener noreferrer"
               className={styles.btnPrimary}
               style={{ padding: '0.55rem 1.15rem', fontSize: '0.88rem' }}
             >
-              <span>Order Jersey</span>
+              <span>Konsultasi Order</span>
             </a>
           </div>
         </div>

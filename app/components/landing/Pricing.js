@@ -12,13 +12,13 @@ export default function Pricing() {
             <span className="material-icons-round" style={{ fontSize: '16px' }}>
               sports_soccer
             </span>
-            <span>5 Pilihan Model Jersey Gotten</span>
+            <span>8 Pilihan Model Jersey Gotten</span>
           </div>
           <h2 className={styles.sectionTitle}>
             Pilih Model <span>Jersey Tim Anda</span>
           </h2>
           <p className={styles.sectionDesc}>
-            Tersedia 5 pilihan model jersey sesuai kebutuhan dan anggaran tim Anda. Semua sudah termasuk setelan baju + celana siap tanding, bahan dryfit premium, dan gratis desain.
+            Tersedia 8 pilihan model jersey sesuai kebutuhan dan anggaran tim Anda — mulai dari atasan saja (Shirt Only), setelan baju + celana, hingga Basketball &amp; Baseball Jersey dengan bahan dryfit premium dan gratis desain.
           </p>
         </div>
 
