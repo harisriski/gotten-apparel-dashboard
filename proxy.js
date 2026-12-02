@@ -19,7 +19,8 @@ export function proxy(request) {
         pathname.endsWith('.jpg') ||
         pathname.endsWith('.jpeg') ||
         pathname.endsWith('.webp') ||
-        pathname.endsWith('.svg')
+        pathname.endsWith('.svg') ||
+        pathname.toLowerCase().endsWith('.pdf')
     ) {
         return NextResponse.next();
     }
