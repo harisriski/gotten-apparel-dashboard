@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import Chart from 'chart.js/auto';
 import { useDialog } from './DialogProvider';
+import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
 
 function formatCurrency(num) {
     const n = Number(num) || 0;
@@ -36,8 +37,6 @@ const monthOptions = [
 const currentYear = new Date().getFullYear();
 const yearOptions = [{ value: '', label: 'Semua Tahun' }, ...Array.from({ length: 5 }, (_, i) => ({ value: String(currentYear - i), label: String(currentYear - i) }))];
 
-const ITEMS_PER_PAGE = 15;
-
 const TYPE_FILTERS = [
     { value: '', label: 'Semua', icon: 'list' },
     { value: 'manual', label: 'Manual', icon: 'edit_note' },
@@ -61,6 +60,7 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
     // ── Table controls ──
     const [typeFilter, setTypeFilter] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
+    const [pageSize, setPageSize] = useState('25');
     const [currentPage, setCurrentPage] = useState(1);
     const [expandedOrders, setExpandedOrders] = useState({});
 
@@ -121,8 +121,8 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
         return parts.join(' ');
     }, [filterYear, filterMonth, filterDay]);
 
-    // Reset page when filters change
-    useEffect(() => { setCurrentPage(1); }, [typeFilter, searchQuery]);
+    // Reset page when filters or page size change
+    useEffect(() => { setCurrentPage(1); }, [typeFilter, searchQuery, filterYear, filterMonth, filterDay, pageSize]);
 
     useEffect(() => {
         if (!data) return;
@@ -281,11 +281,15 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
         return true;
     });
 
-    const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / ITEMS_PER_PAGE));
-    const safePage = Math.min(currentPage, totalPages);
-    const paginatedTransactions = filteredTransactions.slice(
-        (safePage - 1) * ITEMS_PER_PAGE,
-        safePage * ITEMS_PER_PAGE
+    const { safePage: txSafePage, pagedItems: paginatedTransactions } = paginateList(
+        filteredTransactions,
+        currentPage,
+        pageSize
+    );
+    const { safePage: profitSafePage, pagedItems: paginatedOrderProfit } = paginateList(
+        orderProfitData,
+        currentPage,
+        pageSize
     );
 
     // Count per type for badges
@@ -328,23 +332,6 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                 ))}
             </div>
         );
-    }
-
-    // Generate page numbers with ellipsis
-    function getPageNumbers() {
-        const pages = [];
-        if (totalPages <= 7) {
-            for (let i = 1; i <= totalPages; i++) pages.push(i);
-        } else {
-            pages.push(1);
-            if (safePage > 3) pages.push('...');
-            for (let i = Math.max(2, safePage - 1); i <= Math.min(totalPages - 1, safePage + 1); i++) {
-                pages.push(i);
-            }
-            if (safePage < totalPages - 2) pages.push('...');
-            pages.push(totalPages);
-        }
-        return pages;
     }
 
     return (
@@ -793,17 +780,23 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                     </div>
                 </div>
 
-                {/* ── Results info ── */}
+                {/* ── Results & Pagination Top Bar ── */}
                 {!isProfitTab && (
-                    <div className="table-results-info">
-                        Menampilkan {paginatedTransactions.length} dari {filteredTransactions.length} transaksi
-                        {(typeFilter || searchQuery) && (
+                    <ListPaginationTop
+                        rounded={true}
+                        totalItems={filteredTransactions.length}
+                        pageSize={pageSize}
+                        onPageSizeChange={setPageSize}
+                        currentPage={txSafePage}
+                        onPageChange={setCurrentPage}
+                        itemLabel="transaksi"
+                        extraLeft={(typeFilter || searchQuery) ? (
                             <button className="table-clear-filters" onClick={() => { setTypeFilter(''); setSearchQuery(''); }}>
                                 <span className="material-icons-round" style={{ fontSize: '0.85rem' }}>filter_list_off</span>
                                 Reset Filter
                             </button>
-                        )}
-                    </div>
+                        ) : null}
+                    />
                 )}
 
                 {/* ══════════════════════════════════════════════════════════════ */}
@@ -811,9 +804,15 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                 {/* ══════════════════════════════════════════════════════════════ */}
                 {isProfitTab ? (
                     <>
-                        <div className="table-results-info">
-                            Menampilkan {orderProfitData.length} pesanan dengan transaksi HPP
-                        </div>
+                        <ListPaginationTop
+                            rounded={true}
+                            totalItems={orderProfitData.length}
+                            pageSize={pageSize}
+                            onPageSizeChange={setPageSize}
+                            currentPage={profitSafePage}
+                            onPageChange={setCurrentPage}
+                            itemLabel="pesanan HPP"
+                        />
                         {orderProfitData.length === 0 ? (
                             <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
                                 <span className="material-icons-round" style={{ fontSize: '2.5rem', opacity: 0.3, display: 'block', marginBottom: '0.75rem' }}>analytics</span>
@@ -821,6 +820,7 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                                 <p style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>Tambahkan transaksi Kredit dengan kategori HPP dan pilih pesanan terkait.</p>
                             </div>
                         ) : (
+                            <>
                             <div className="table-responsive">
                                 <table className="data-table profit-table">
                                     <thead>
@@ -835,7 +835,7 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {orderProfitData.map(op => (
+                                        {paginatedOrderProfit.map(op => (
                                             <React.Fragment key={op.order_id}>
                                                 <tr
                                                     className={`profit-row ${expandedOrders[op.order_id] ? 'expanded' : ''}`}
@@ -934,6 +934,15 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                                     </tbody>
                                 </table>
                             </div>
+                            <ListPaginationBottom
+                                rounded={true}
+                                totalItems={orderProfitData.length}
+                                pageSize={pageSize}
+                                currentPage={profitSafePage}
+                                onPageChange={setCurrentPage}
+                                itemLabel="pesanan HPP"
+                            />
+                            </>
                         )}
                     </>
                 ) : (
@@ -1104,40 +1113,14 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                             </table>
                         </div>
 
-                        {/* ── Pagination ── */}
-                        {totalPages > 1 && (
-                            <div className="pagination">
-                                <button
-                                    className="pagination-btn"
-                                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                                    disabled={safePage <= 1}
-                                >
-                                    <span className="material-icons-round">chevron_left</span>
-                                </button>
-
-                                {getPageNumbers().map((page, i) => (
-                                    page === '...' ? (
-                                        <span key={`ellipsis-${i}`} className="pagination-ellipsis">…</span>
-                                    ) : (
-                                        <button
-                                            key={page}
-                                            className={`pagination-btn ${safePage === page ? 'active' : ''}`}
-                                            onClick={() => setCurrentPage(page)}
-                                        >
-                                            {page}
-                                        </button>
-                                    )
-                                ))}
-
-                                <button
-                                    className="pagination-btn"
-                                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                                    disabled={safePage >= totalPages}
-                                >
-                                    <span className="material-icons-round">chevron_right</span>
-                                </button>
-                            </div>
-                        )}
+                        <ListPaginationBottom
+                            rounded={true}
+                            totalItems={filteredTransactions.length}
+                            pageSize={pageSize}
+                            currentPage={txSafePage}
+                            onPageChange={setCurrentPage}
+                            itemLabel="transaksi"
+                        />
                     </>
                 )}
             </div>

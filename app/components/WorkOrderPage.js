@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import WorkOrderPrintModal from './WorkOrderPrintModal';
+import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
 
 const MONTH_NAMES = [
     { value: '01', label: 'Januari' },
@@ -25,6 +26,8 @@ export default function WorkOrderPage({ onAdd, onEdit, onView }) {
     const [selectedYear, setSelectedYear] = useState('');
     const [selectedMonth, setSelectedMonth] = useState('');
     const [selectedDay, setSelectedDay] = useState('');
+    const [pageSize, setPageSize] = useState('25');
+    const [currentPage, setCurrentPage] = useState(1);
     const [selectedModalImage, setSelectedModalImage] = useState(null);
     const [selectedPrintWorkOrder, setSelectedPrintWorkOrder] = useState(null);
 
@@ -75,6 +78,12 @@ export default function WorkOrderPage({ onAdd, onEdit, onView }) {
     useEffect(() => {
         fetchWorkOrders();
     }, [search, selectedYear, selectedMonth, selectedDay]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, selectedYear, selectedMonth, selectedDay, pageSize]);
+
+    const { safePage, pagedItems: pagedWorkOrders } = paginateList(workOrders, currentPage, pageSize);
 
     function handleResetFilters() {
         setSearch('');
@@ -405,8 +414,18 @@ export default function WorkOrderPage({ onAdd, onEdit, onView }) {
                     )}
                 </div>
             ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '1.25rem', width: '100%' }}>
-                    {workOrders.map(wo => {
+                <>
+                    <ListPaginationTop
+                        rounded={true}
+                        totalItems={workOrders.length}
+                        pageSize={pageSize}
+                        onPageSizeChange={setPageSize}
+                        currentPage={safePage}
+                        onPageChange={setCurrentPage}
+                        itemLabel="Work Order"
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '1.25rem', width: '100%' }}>
+                        {pagedWorkOrders.map(wo => {
                         const designsList = Array.isArray(wo.designs) ? wo.designs : [];
 
                         return (
@@ -656,7 +675,16 @@ export default function WorkOrderPage({ onAdd, onEdit, onView }) {
                             </div>
                         );
                     })}
-                </div>
+                    </div>
+                    <ListPaginationBottom
+                        rounded={true}
+                        totalItems={workOrders.length}
+                        pageSize={pageSize}
+                        currentPage={safePage}
+                        onPageChange={setCurrentPage}
+                        itemLabel="Work Order"
+                    />
+                </>
             )}
 
             {/* Image Preview Modal */}

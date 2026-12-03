@@ -4,17 +4,17 @@ import { useState, useEffect } from 'react';
 
 // ── Kategori HPP Khusus Industri Apparel / Konveksi ──────────────────────────
 const HPP_CATEGORIES = [
-    { value: 'Kain', label: 'Kain (Dryfit Milano, Serena, Brazil, dll)' },
-    { value: 'Print', label: 'Print Sublim & Kertas Transfer' },
-    { value: 'Sablon', label: 'Sablon Manual / DTF' },
-    { value: 'Jahit', label: 'Ongkos Jahit & Obras Jersey' },
+    { value: 'Kain', label: 'Kain' },
+    { value: 'Print', label: 'Print' },
+    { value: 'Kaos', label: 'Kaos' },
+    { value: 'Sablon', label: 'Sablon' },
+    { value: 'Jahit', label: 'Jahit' },
     { value: 'Kain Celana', label: 'Kain Celana' },
     { value: 'Jahit Celana', label: 'Jahit Celana' },
-    { value: 'Bordir', label: 'Bordir Komputer' },
-    { value: 'Packing', label: 'Packing, Label & Hangtag' },
-    { value: 'Kirim', label: 'Ongkos Kirim Bahan / Cargo' },
-    { value: 'Persediaan', label: 'Persediaan Bahan Baku' },
-    { value: 'Lain-lain', label: 'Biaya HPP Lain-lain' },
+    { value: 'Packing', label: 'Packing' },
+    { value: 'Kirim', label: 'Kirim' },
+    { value: 'Persediaan', label: 'Persediaan' },
+    { value: 'Lain-lain', label: 'Lain-lain' },
 ];
 
 function formatCurrency(num) {
@@ -482,6 +482,9 @@ export default function FinanceFormPage({ editTx, onSave, onCancel }) {
                                                 {cat.label}
                                             </option>
                                         ))}
+                                        {data.category && !HPP_CATEGORIES.some(cat => cat.value === data.category) && (
+                                            <option value={data.category}>{data.category} (Kategori Lama)</option>
+                                        )}
                                     </select>
                                     {errors.category && (
                                         <span className="form-error" style={{ color: '#ef4444', fontSize: '0.78rem', marginTop: '0.35rem', display: 'block' }}>

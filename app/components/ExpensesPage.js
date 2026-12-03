@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDialog } from './DialogProvider';
 import RoiConfigModal from './RoiConfigModal';
+import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
 
 const EXPENSE_CATEGORIES = [
     'Biaya Transfer & Adm Bank',
@@ -150,8 +151,6 @@ const monthOptions = [
     { value: '10', label: 'Oktober' }, { value: '11', label: 'November' }, { value: '12', label: 'Desember' },
 ];
 
-const ITEMS_PER_PAGE = 15;
-
 function formatCurrency(num) {
     const n = Number(num) || 0;
     const sign = n < 0 ? '-' : '';
@@ -184,6 +183,7 @@ export default function ExpensesPage({ isSuperadmin = false }) {
     const [filterCategory, setFilterCategory] = useState('');
     const [filterSource, setFilterSource] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
+    const [pageSize, setPageSize] = useState('25');
     const [currentPage, setCurrentPage] = useState(1);
 
     // Modals
@@ -237,11 +237,11 @@ export default function ExpensesPage({ isSuperadmin = false }) {
         );
     }, [data?.expenses, searchQuery]);
 
-    const totalPages = Math.max(1, Math.ceil(filteredExpenses.length / ITEMS_PER_PAGE));
-    const pagedExpenses = useMemo(() => {
-        const start = (currentPage - 1) * ITEMS_PER_PAGE;
-        return filteredExpenses.slice(start, start + ITEMS_PER_PAGE);
-    }, [filteredExpenses, currentPage]);
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [filterYear, filterMonth, filterCategory, filterSource, searchQuery, pageSize]);
+
+    const { safePage, pagedItems: pagedExpenses } = paginateList(filteredExpenses, currentPage, pageSize);
 
     const activePeriodLabel = useMemo(() => {
         const parts = [];
@@ -1452,6 +1452,15 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                     </div>
                 ) : (
                     <>
+                        <ListPaginationTop
+                            rounded={true}
+                            totalItems={filteredExpenses.length}
+                            pageSize={pageSize}
+                            onPageSizeChange={setPageSize}
+                            currentPage={safePage}
+                            onPageChange={setCurrentPage}
+                            itemLabel="biaya"
+                        />
                         <div style={{ overflowX: 'auto' }}>
                             <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                                 <thead>
@@ -1606,34 +1615,14 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                             </table>
                         </div>
 
-                        {totalPages > 1 && (
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                marginTop: '1rem',
-                                fontSize: '0.82rem',
-                                color: 'var(--text-secondary)',
-                            }}>
-                                <span>Halaman {currentPage} dari {totalPages}</span>
-                                <div style={{ display: 'flex', gap: '0.4rem' }}>
-                                    <button
-                                        disabled={currentPage <= 1}
-                                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                                        style={{ ...inputStyle, width: 'auto', padding: '0.35rem 0.75rem', cursor: currentPage <= 1 ? 'not-allowed' : 'pointer', opacity: currentPage <= 1 ? 0.5 : 1 }}
-                                    >
-                                        Sebelumnya
-                                    </button>
-                                    <button
-                                        disabled={currentPage >= totalPages}
-                                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                                        style={{ ...inputStyle, width: 'auto', padding: '0.35rem 0.75rem', cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer', opacity: currentPage >= totalPages ? 0.5 : 1 }}
-                                    >
-                                        Berikutnya
-                                    </button>
-                                </div>
-                            </div>
-                        )}
+                        <ListPaginationBottom
+                            rounded={true}
+                            totalItems={filteredExpenses.length}
+                            pageSize={pageSize}
+                            currentPage={safePage}
+                            onPageChange={setCurrentPage}
+                            itemLabel="biaya"
+                        />
                     </>
                 )}
             </div>

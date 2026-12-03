@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
 
 function formatCurrency(num) {
     if (!num && num !== 0) return 'Rp 0';
@@ -60,6 +61,8 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
     const [filterYear, setFilterYear] = useState('');
     const [filterMonth, setFilterMonth] = useState('');
     const [sortBy, setSortBy] = useState('spent'); // 'spent' | 'qty' | 'orders'
+    const [pageSize, setPageSize] = useState('25');
+    const [currentPage, setCurrentPage] = useState(1);
 
     // Modal Riwayat Cepat
     const [quickHistoryModal, setQuickHistoryModal] = useState(null); // customer object
@@ -112,6 +115,10 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
         fetchCustomers();
     }, [filterYear, filterMonth, search, sortBy]);
 
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, filterYear, filterMonth, sortBy, pageSize]);
+
     function handleResetFilters() {
         setSearch('');
         setFilterYear('');
@@ -138,6 +145,7 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
     // Top 3 Podium
     const topThree = customers.slice(0, 3);
     const remainingCustomers = customers.slice(3);
+    const { safePage, pagedItems: pagedCustomers } = paginateList(customers, currentPage, pageSize);
 
     return (
         <div className="page-content" style={{ paddingBottom: '3rem' }}>
@@ -678,6 +686,15 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
                             </span>
                         </div>
 
+                        <ListPaginationTop
+                            totalItems={customers.length}
+                            pageSize={pageSize}
+                            onPageSizeChange={setPageSize}
+                            currentPage={safePage}
+                            onPageChange={setCurrentPage}
+                            itemLabel="pelanggan"
+                        />
+
                         <div style={{ overflowX: 'auto' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
                                 <thead>
@@ -693,7 +710,7 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {customers.map((c, i) => {
+                                    {pagedCustomers.map((c, i) => {
                                         const isTop3 = c.rank <= 3;
                                         const rankBadgeColor = c.rank === 1 ? '#f59e0b' : c.rank === 2 ? '#64748b' : c.rank === 3 ? '#ea580c' : 'var(--text-secondary)';
                                         const rankBadgeBg = c.rank === 1 ? '#fef3c7' : c.rank === 2 ? '#f1f5f9' : c.rank === 3 ? '#ffedd5' : 'var(--bg-secondary)';
@@ -836,6 +853,13 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
                                 </tbody>
                             </table>
                         </div>
+                        <ListPaginationBottom
+                            totalItems={customers.length}
+                            pageSize={pageSize}
+                            currentPage={safePage}
+                            onPageChange={setCurrentPage}
+                            itemLabel="pelanggan"
+                        />
                     </div>
                 </>
             )}

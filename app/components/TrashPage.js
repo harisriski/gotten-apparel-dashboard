@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useDialog } from './DialogProvider';
+import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
 
 function formatCurrency(num) {
     if (!num && num !== 0) return 'Rp 0';
@@ -35,6 +36,8 @@ export default function TrashPage({ isSuperadmin = false }) {
     const [trashItems, setTrashItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
+    const [pageSize, setPageSize] = useState('25');
+    const [currentPage, setCurrentPage] = useState(1);
     const [detailModal, setDetailModal] = useState(null);
     const [actionLoading, setActionLoading] = useState(false);
 
@@ -65,6 +68,10 @@ export default function TrashPage({ isSuperadmin = false }) {
     useEffect(() => {
         fetchTrash();
     }, [search]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, pageSize]);
 
     async function handleRestore(id, customerName) {
         const ok = await confirmDialog({
@@ -201,6 +208,7 @@ export default function TrashPage({ isSuperadmin = false }) {
     // Totals
     const totalPotentialValue = trashItems.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
     const totalQty = trashItems.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
+    const { safePage, pagedItems: pagedTrashItems } = paginateList(trashItems, currentPage, pageSize);
 
     return (
         <div className="page-content" style={{ paddingBottom: '3rem' }}>
@@ -292,21 +300,15 @@ export default function TrashPage({ isSuperadmin = false }) {
                 background: 'var(--bg-card)',
                 borderRadius: '12px',
                 border: '1px solid var(--border-color)',
-                padding: '0.75rem 1rem',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                marginBottom: '1rem'
+                padding: '0.85rem 1.15rem',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: '0.75rem',
+                boxShadow: '0 2px 6px rgba(0,0,0,0.03)',
+                marginBottom: '1.25rem'
             }}>
-                <div style={{ position: 'relative', width: '100%', maxWidth: '420px' }}>
-                    <span className="material-icons-round" style={{
-                        position: 'absolute',
-                        left: '0.75rem',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        fontSize: '1.15rem',
-                        color: 'var(--text-muted)'
-                    }}>
-                        search
-                    </span>
+                <div style={{ position: 'relative', flex: '1 1 240px', minWidth: '200px' }}>
                     <input
                         type="text"
                         value={search}
@@ -315,56 +317,100 @@ export default function TrashPage({ isSuperadmin = false }) {
                         className="form-input"
                         style={{
                             height: '38px',
-                            paddingLeft: '2.35rem',
+                            paddingLeft: '2.25rem',
                             paddingRight: '0.75rem',
-                            fontSize: '0.85rem',
+                            fontSize: '0.875rem',
                             width: '100%',
+                            borderRadius: '8px',
+                            background: 'var(--bg-secondary)',
+                            color: 'var(--text-primary)',
+                            border: '1px solid var(--border-color)',
                             boxSizing: 'border-box'
                         }}
                     />
+                    <span className="material-icons-round" style={{
+                        position: 'absolute',
+                        left: '0.75rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        fontSize: '1.15rem',
+                        color: 'var(--text-secondary)'
+                    }}>
+                        search
+                    </span>
                 </div>
+
+                {search && (
+                    <button
+                        type="button"
+                        onClick={() => setSearch('')}
+                        style={{
+                            height: '38px',
+                            background: 'rgba(239, 68, 68, 0.1)',
+                            color: '#ef4444',
+                            border: '1px solid rgba(239, 68, 68, 0.25)',
+                            padding: '0.35rem 0.85rem',
+                            borderRadius: '8px',
+                            fontSize: '0.82rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                        }}
+                        title="Bersihkan pencarian"
+                    >
+                        <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>restart_alt</span>
+                        Reset
+                    </button>
+                )}
             </div>
 
             {/* ── TABEL PESANAN TERHAPUS ── */}
-            {loading ? (
-                <div style={{ textAlign: 'center', padding: '3rem 0', color: 'var(--text-muted)' }}>
-                    <span className="material-icons-round" style={{ fontSize: '2rem', animation: 'spin 1s linear infinite' }}>sync</span>
-                    <p style={{ marginTop: '0.5rem', fontSize: '0.9rem' }}>Memuat data tempat sampah...</p>
-                </div>
-            ) : trashItems.length === 0 ? (
-                <div style={{
-                    background: 'var(--bg-card)',
-                    borderRadius: '12px',
-                    border: '1px solid var(--border-color)',
-                    padding: '3.5rem 1.5rem',
-                    textAlign: 'center'
-                }}>
-                    <span className="material-icons-round" style={{ fontSize: '3.5rem', color: '#10b981', opacity: 0.85 }}>
-                        delete_sweep
-                    </span>
-                    <h3 style={{ margin: '0.75rem 0 0.35rem', fontSize: '1.15rem', color: 'var(--text-primary)', fontWeight: 700 }}>
-                        Tempat Sampah Bersih!
-                    </h3>
-                    <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-                        {search ? `Tidak ada pesanan terhapus yang cocok dengan pencarian "${search}".` : 'Tidak ada data pesanan yang dihapus saat ini.'}
-                    </p>
-                </div>
-            ) : (
-                <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                    <div style={{ overflowX: 'auto' }}>
-                        <table className="data-table">
-                            <thead>
+            <div className="content-card full-width" style={{ padding: 0, overflow: 'hidden' }}>
+                <ListPaginationTop
+                    totalItems={trashItems.length}
+                    pageSize={pageSize}
+                    onPageSizeChange={setPageSize}
+                    currentPage={safePage}
+                    onPageChange={setCurrentPage}
+                    itemLabel="pesanan terhapus"
+                />
+                <div className="table-responsive">
+                    <table className="data-table">
+                        <thead>
+                            <tr>
+                                <th style={{ width: '13%' }}>ID Pesanan</th>
+                                <th style={{ width: '22%' }}>Pelanggan &amp; Tim</th>
+                                <th style={{ width: '20%' }}>Produk &amp; Qty</th>
+                                <th style={{ width: '16%' }}>Nilai Pesanan</th>
+                                <th style={{ width: '14%' }}>Waktu Dihapus</th>
+                                <th style={{ width: '15%', textAlign: 'center' }}>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                [1, 2, 3].map(i => (
+                                    <tr key={i}>
+                                        <td colSpan={6}><div className="skeleton skeleton-row" /></td>
+                                    </tr>
+                                ))
+                            ) : trashItems.length === 0 ? (
                                 <tr>
-                                    <th style={{ width: '13%' }}>ID Pesanan</th>
-                                    <th style={{ width: '22%' }}>Pelanggan &amp; Tim</th>
-                                    <th style={{ width: '20%' }}>Produk &amp; Qty</th>
-                                    <th style={{ width: '16%' }}>Nilai Pesanan</th>
-                                    <th style={{ width: '14%' }}>Waktu Dihapus</th>
-                                    <th style={{ width: '15%', textAlign: 'center' }}>Aksi</th>
+                                    <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1.5rem', color: 'var(--text-secondary)' }}>
+                                        <span className="material-icons-round" style={{ fontSize: '3rem', color: search ? '#94a3b8' : '#10b981', opacity: 0.85, display: 'block', marginBottom: '0.5rem' }}>
+                                            {search ? 'search_off' : 'delete_sweep'}
+                                        </span>
+                                        <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                                            {search ? 'Tidak ada pesanan terhapus yang cocok' : 'Tempat Sampah Bersih!'}
+                                        </div>
+                                        <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                                            {search ? `Tidak ditemukan hasil untuk "${search}".` : 'Tidak ada data pesanan yang dihapus saat ini.'}
+                                        </div>
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                {trashItems.map(item => (
+                            ) : (
+                                pagedTrashItems.map(item => (
                                     <tr key={item.id} style={{ opacity: 0.95 }}>
                                         <td>
                                             <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.9rem' }}>
@@ -452,12 +498,19 @@ export default function TrashPage({ isSuperadmin = false }) {
                                             </div>
                                         </td>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
                 </div>
-            )}
+                <ListPaginationBottom
+                    totalItems={trashItems.length}
+                    pageSize={pageSize}
+                    currentPage={safePage}
+                    onPageChange={setCurrentPage}
+                    itemLabel="pesanan terhapus"
+                />
+            </div>
 
             {/* ── MODAL PRATINJAU DETAIL PESANAN SAMPAH ── */}
             {detailModal && (

@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { getOrderPaymentStatus, formatCurrency } from '@/lib/paymentStatus';
 import { useDialog } from './DialogProvider';
+import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
 
 function formatDate(dateStr) {
     if (!dateStr) return '-';
@@ -33,6 +34,8 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
     const [filterMonth, setFilterMonth] = useState('');
     const [filterPayment, setFilterPayment] = useState('');
     const [localSearch, setLocalSearch] = useState('');
+    const [pageSize, setPageSize] = useState('25');
+    const [currentPage, setCurrentPage] = useState(1);
 
     const currentYear = new Date().getFullYear();
     const [availableYears, setAvailableYears] = useState([String(currentYear)]);
@@ -105,6 +108,12 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
             return payStatus.status === filterPayment;
         });
     }, [orders, filterPayment]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [filter, filterPayment, filterYear, filterMonth, localSearch, searchQuery, pageSize]);
+
+    const { safePage, pagedItems: pagedOrders } = paginateList(displayedOrders, currentPage, pageSize);
 
     const totalRevenue = useMemo(() => {
         return displayedOrders.reduce((sum, o) => sum + (parseInt(o.price) || 0), 0);
@@ -487,7 +496,15 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
             </div>
 
             {/* Table Card */}
-            <div className="content-card full-width">
+            <div className="content-card full-width" style={{ padding: 0, overflow: 'hidden' }}>
+                <ListPaginationTop
+                    totalItems={displayedOrders.length}
+                    pageSize={pageSize}
+                    onPageSizeChange={setPageSize}
+                    currentPage={safePage}
+                    onPageChange={setCurrentPage}
+                    itemLabel="pesanan"
+                />
                 <div className="table-responsive">
                     <table className="data-table">
                         <thead>
@@ -524,7 +541,7 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
                                     </td>
                                 </tr>
                             ) : (
-                                displayedOrders.map(o => {
+                                pagedOrders.map(o => {
                                     const totalPrice = parseInt(o.price, 10) || 0;
                                     const payStatus = getOrderPaymentStatus(o);
 
@@ -648,6 +665,13 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
                         </tbody>
                     </table>
                 </div>
+                <ListPaginationBottom
+                    totalItems={displayedOrders.length}
+                    pageSize={pageSize}
+                    currentPage={safePage}
+                    onPageChange={setCurrentPage}
+                    itemLabel="pesanan"
+                />
             </div>
         </div>
     );
