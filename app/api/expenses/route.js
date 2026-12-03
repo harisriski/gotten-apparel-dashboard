@@ -47,22 +47,26 @@ export async function GET(request) {
         `).get(startingDate);
         const grossProfitSinceStart = (txSinceStart.total_in || 0) - (txSinceStart.total_out || 0);
 
+        const visibleExpenseCond = "(COALESCE(e.setor_status, 'sudah') != 'belum' OR e.source_transaction_id IS NULL OR src_tx.deleted_at IS NULL)";
+
         const expSinceStart = db.prepare(`
             SELECT
-                COALESCE(SUM(CASE WHEN source = 'bank' THEN amount ELSE 0 END), 0) as bank_out,
-                COALESCE(SUM(CASE WHEN source = 'cash' THEN amount ELSE 0 END), 0) as cash_out
-            FROM expenses
-            WHERE date >= ? AND COALESCE(setor_status, 'sudah') = 'sudah'
+                COALESCE(SUM(CASE WHEN e.source = 'bank' THEN e.amount ELSE 0 END), 0) as bank_out,
+                COALESCE(SUM(CASE WHEN e.source = 'cash' THEN e.amount ELSE 0 END), 0) as cash_out
+            FROM expenses e
+            LEFT JOIN transactions src_tx ON e.source_transaction_id = src_tx.id
+            WHERE e.date >= ? AND COALESCE(e.setor_status, 'sudah') = 'sudah'
         `).get(startingDate);
         const expenseBankSinceStart = expSinceStart.bank_out || 0;
         const expenseCashSinceStart = expSinceStart.cash_out || 0;
 
         const pendingRoiSinceStart = db.prepare(`
             SELECT
-                COALESCE(SUM(amount), 0) as pending_total,
+                COALESCE(SUM(e.amount), 0) as pending_total,
                 COUNT(*) as pending_count
-            FROM expenses
-            WHERE date >= ? AND setor_status = 'belum'
+            FROM expenses e
+            LEFT JOIN transactions src_tx ON e.source_transaction_id = src_tx.id
+            WHERE e.date >= ? AND e.setor_status = 'belum' AND ${visibleExpenseCond}
         `).get(startingDate);
 
         const allocTotals = db.prepare(`
@@ -93,20 +97,20 @@ export async function GET(request) {
         // 3. Ringkasan Periode (sesuai filter year / month)
         let txFilter = ' AND deleted_at IS NULL';
         const txParams = [];
-        let expPeriodFilter = ' WHERE 1=1';
+        let expPeriodFilter = ` WHERE ${visibleExpenseCond}`;
         const expPeriodParams = [];
 
         if (year) {
             txFilter += ' AND substr(date, 1, 4) = ?';
             txParams.push(year);
-            expPeriodFilter += ' AND substr(date, 1, 4) = ?';
+            expPeriodFilter += ' AND substr(e.date, 1, 4) = ?';
             expPeriodParams.push(year);
         }
         if (month) {
             const paddedMonth = month.padStart(2, '0');
             txFilter += ' AND substr(date, 6, 2) = ?';
             txParams.push(paddedMonth);
-            expPeriodFilter += ' AND substr(date, 6, 2) = ?';
+            expPeriodFilter += ' AND substr(e.date, 6, 2) = ?';
             expPeriodParams.push(paddedMonth);
         }
 
@@ -123,30 +127,33 @@ export async function GET(request) {
 
         const periodExpTotals = db.prepare(`
             SELECT
-                COALESCE(SUM(amount), 0) as total_exp,
-                COALESCE(SUM(CASE WHEN source = 'bank' THEN amount ELSE 0 END), 0) as bank_exp,
-                COALESCE(SUM(CASE WHEN source = 'cash' THEN amount ELSE 0 END), 0) as cash_exp,
+                COALESCE(SUM(e.amount), 0) as total_exp,
+                COALESCE(SUM(CASE WHEN e.source = 'bank' THEN e.amount ELSE 0 END), 0) as bank_exp,
+                COALESCE(SUM(CASE WHEN e.source = 'cash' THEN e.amount ELSE 0 END), 0) as cash_exp,
                 COUNT(*) as count_exp
-            FROM expenses
-            ${expPeriodFilter} AND COALESCE(setor_status, 'sudah') = 'sudah'
+            FROM expenses e
+            LEFT JOIN transactions src_tx ON e.source_transaction_id = src_tx.id
+            ${expPeriodFilter} AND COALESCE(e.setor_status, 'sudah') = 'sudah'
         `).get(...expPeriodParams);
         const periodExpenses = periodExpTotals.total_exp || 0;
         const periodNetProfit = periodGrossProfit - periodExpenses;
 
         const periodPendingRoi = db.prepare(`
             SELECT
-                COALESCE(SUM(amount), 0) as pending_total,
+                COALESCE(SUM(e.amount), 0) as pending_total,
                 COUNT(*) as pending_count
-            FROM expenses
-            ${expPeriodFilter} AND setor_status = 'belum'
+            FROM expenses e
+            LEFT JOIN transactions src_tx ON e.source_transaction_id = src_tx.id
+            ${expPeriodFilter} AND e.setor_status = 'belum'
         `).get(...expPeriodParams);
 
         // 4. Category breakdown untuk periode terpilih (hanya biaya yang sudah disetor)
         const catRows = db.prepare(`
-            SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
-            FROM expenses
-            ${expPeriodFilter} AND COALESCE(setor_status, 'sudah') = 'sudah'
-            GROUP BY category
+            SELECT e.category, COALESCE(SUM(e.amount), 0) as total, COUNT(*) as count
+            FROM expenses e
+            LEFT JOIN transactions src_tx ON e.source_transaction_id = src_tx.id
+            ${expPeriodFilter} AND COALESCE(e.setor_status, 'sudah') = 'sudah'
+            GROUP BY e.category
             ORDER BY total DESC
         `).all(...expPeriodParams);
 
@@ -154,24 +161,101 @@ export async function GET(request) {
         let listFilter = expPeriodFilter;
         const listParams = [...expPeriodParams];
         if (category) {
-            listFilter += ' AND category = ?';
+            listFilter += ' AND e.category = ?';
             listParams.push(category);
         }
         if (source === 'bank' || source === 'cash') {
-            listFilter += ' AND source = ?';
+            listFilter += ' AND e.source = ?';
             listParams.push(source);
         }
         if (search) {
-            listFilter += ' AND (LOWER(description) LIKE ? OR LOWER(category) LIKE ?)';
+            listFilter += ' AND (LOWER(e.description) LIKE ? OR LOWER(e.category) LIKE ?)';
             const q = `%${search.toLowerCase()}%`;
             listParams.push(q, q);
         }
 
         const expenses = db.prepare(`
-            SELECT * FROM expenses
+            SELECT e.* FROM expenses e
+            LEFT JOIN transactions src_tx ON e.source_transaction_id = src_tx.id
             ${listFilter}
-            ORDER BY date DESC, id DESC
+            ORDER BY e.date DESC, e.id DESC
         `).all(...listParams);
+
+        // 5b. Ringkasan Setoran ROI per Investor (seluruh tagihan ROI visible)
+        const roiConfig = getRoiConfig(db);
+        const roiRows = db.prepare(`
+            SELECT e.*
+            FROM expenses e
+            LEFT JOIN transactions src_tx ON e.source_transaction_id = src_tx.id
+            WHERE (e.category = 'Biaya ROI Mesin' OR e.roi_details IS NOT NULL)
+              AND ${visibleExpenseCond}
+            ORDER BY e.date DESC, e.id DESC
+        `).all();
+
+        const investorMap = new Map();
+        const ensureInvestorEntry = (invName) => {
+            if (!investorMap.has(invName)) {
+                investorMap.set(invName, {
+                    investor: invName,
+                    pendingTotal: 0,
+                    pendingCount: 0,
+                    settledTotal: 0,
+                    settledCount: 0,
+                    pendingItems: [],
+                });
+            }
+            return investorMap.get(invName);
+        };
+
+        for (const m of roiConfig.machines) {
+            if (m.is_active === 1 && m.investor_name) {
+                ensureInvestorEntry(m.investor_name);
+            }
+        }
+
+        let roiTotalPending = 0;
+        let roiTotalPendingCount = 0;
+        let roiTotalSettled = 0;
+
+        for (const row of roiRows) {
+            let parsed = null;
+            try {
+                parsed = typeof row.roi_details === 'string' ? JSON.parse(row.roi_details) : row.roi_details;
+            } catch {
+                parsed = null;
+            }
+            const invName = parsed?.investor || 'Lainnya';
+            const entry = ensureInvestorEntry(invName);
+            const amt = Number(row.amount) || 0;
+            const status = row.setor_status === 'belum' ? 'belum' : 'sudah';
+
+            if (status === 'belum') {
+                entry.pendingTotal += amt;
+                entry.pendingCount += 1;
+                entry.pendingItems.push({
+                    id: Number(row.id),
+                    date: row.date,
+                    description: row.description,
+                    amount: amt,
+                    source: row.source || 'bank',
+                    source_order_id: row.source_order_id || parsed?.order_id || null,
+                    garmentType: parsed?.garmentType || '',
+                });
+                roiTotalPending += amt;
+                roiTotalPendingCount += 1;
+            } else {
+                entry.settledTotal += amt;
+                entry.settledCount += 1;
+                roiTotalSettled += amt;
+            }
+        }
+
+        const roiSummary = {
+            totalPending: roiTotalPending,
+            totalPendingCount: roiTotalPendingCount,
+            totalSettled: roiTotalSettled,
+            investors: Array.from(investorMap.values()),
+        };
 
         // 6. Riwayat Alokasi & Pindah Dana (20 terakhir)
         const transfers = db.prepare(`
@@ -229,7 +313,8 @@ export async function GET(request) {
             transfers,
             availableYears,
             categories: EXPENSE_CATEGORIES,
-            roiConfig: getRoiConfig(db),
+            roiConfig,
+            roiSummary,
         });
     } catch (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
@@ -308,6 +393,25 @@ export async function PUT(request) {
 
         const db = getDb();
         const body = await request.json();
+
+        if (body.action === 'settle_roi_batch') {
+            const rawIds = Array.isArray(body.ids) ? body.ids : [];
+            const ids = rawIds.map(x => parseInt(x, 10)).filter(x => x > 0);
+            if (ids.length === 0) {
+                return NextResponse.json({ error: 'Pilih minimal satu tagihan ROI untuk disetor.' }, { status: 400 });
+            }
+            const source = body.source === 'cash' ? 'cash' : 'bank';
+            const placeholders = ids.map(() => '?').join(',');
+            const settledCount = db.transaction(() => {
+                const res = db.prepare(`
+                    UPDATE expenses
+                    SET setor_status = 'sudah', source = ?
+                    WHERE id IN (${placeholders}) AND setor_status = 'belum'
+                `).run(source, ...ids);
+                return Number(res.changes) || 0;
+            })();
+            return NextResponse.json({ success: true, settledCount, source });
+        }
 
         const id = parseInt(body.id, 10);
         if (!id) {

@@ -2,6 +2,7 @@ import getDb from '@/lib/db';
 import { NextResponse } from 'next/server';
 import { requireSuperadmin } from '@/lib/auth';
 import { extractDesignUrls, deleteUnusedDesignFiles } from '@/lib/cleanupDesigns';
+import { deletePendingRoiForOrder } from '@/lib/roi';
 
 export async function GET(request) {
     try {
@@ -138,7 +139,8 @@ export async function POST(request) {
             const linkedWos = db.prepare('SELECT designs FROM work_orders WHERE order_id = ?').all(id);
             const designUrlsToCleanup = linkedWos.flatMap(wo => extractDesignUrls(wo.designs));
 
-            // Permanently delete linked records
+            // Permanently delete linked records & pending ROI
+            deletePendingRoiForOrder(db, id);
             db.prepare('DELETE FROM transactions WHERE order_id = ?').run(id);
             db.prepare('DELETE FROM work_orders WHERE order_id = ?').run(id);
             db.prepare('DELETE FROM orders WHERE id = ?').run(id);
@@ -170,7 +172,12 @@ export async function POST(request) {
             const trashedWos = db.prepare('SELECT designs FROM work_orders WHERE deleted_at IS NOT NULL').all();
             const designUrlsToCleanup = trashedWos.flatMap(wo => extractDesignUrls(wo.designs));
 
-            // Delete all trashed records permanently
+            // Delete all pending ROI for trashed orders & delete trashed records permanently
+            db.prepare(`
+                DELETE FROM expenses
+                WHERE setor_status = 'belum'
+                  AND source_order_id IN (SELECT id FROM orders WHERE deleted_at IS NOT NULL)
+            `).run();
             db.prepare('DELETE FROM transactions WHERE deleted_at IS NOT NULL').run();
             db.prepare('DELETE FROM work_orders WHERE deleted_at IS NOT NULL').run();
             db.prepare('DELETE FROM orders WHERE deleted_at IS NOT NULL').run();

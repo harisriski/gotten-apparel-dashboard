@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useDialog } from './DialogProvider';
 import RoiConfigModal from './RoiConfigModal';
+import RoiInvestorCard from './RoiInvestorCard';
 import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
 
 const EXPENSE_CATEGORIES = [
@@ -195,6 +196,7 @@ export default function ExpensesPage({ isSuperadmin = false }) {
     const [deleteTransferTarget, setDeleteTransferTarget] = useState(null); // null | transfer row
     const [showTransfersHistory, setShowTransfersHistory] = useState(false);
     const [roiConfigModalOpen, setRoiConfigModalOpen] = useState(false);
+    const [settleModal, setSettleModal] = useState(null); // null | { mode: 'single' | 'batch', ..., source: 'bank' | 'cash' }
 
     function showToast(message, type = 'success') {
         setToast({ message, type });
@@ -554,31 +556,55 @@ export default function ExpensesPage({ isSuperadmin = false }) {
         setSaving(false);
     }
 
-    async function handleMarkSetor(item) {
-        const sourceLabel = item.source === 'bank' ? 'Kas Bank' : 'Cash';
-        const ok = await confirmDialog({
-            title: 'Tandai Sudah Setor?',
-            message: `Tandai "${item.description}" sebesar ${formatCurrency(item.amount)} sebagai Sudah Setor?`,
-            note: `Saldo ${sourceLabel} pada Card Laba Bersih akan otomatis berkurang sebesar ${formatCurrency(item.amount)}.`,
-            variant: 'success',
-            icon: 'check_circle',
-            confirmText: 'Ya, Sudah Setor',
-            cancelText: 'Batal',
-        });
-        if (!ok) return;
+    function handleRequestSettle(req) {
+        if (!req) return;
+        if (req.mode === 'single' && req.item) {
+            setSettleModal({
+                mode: 'single',
+                item: req.item,
+                source: req.item.source === 'cash' ? 'cash' : 'bank',
+            });
+        } else if (req.mode === 'batch' && Array.isArray(req.ids) && req.ids.length > 0) {
+            setSettleModal({
+                mode: 'batch',
+                investor: req.investor,
+                ids: req.ids,
+                total: req.total,
+                count: req.count,
+                source: 'bank',
+            });
+        }
+    }
 
+    function handleMarkSetor(item) {
+        handleRequestSettle({ mode: 'single', item });
+    }
+
+    async function handleConfirmSettle(e) {
+        e.preventDefault();
+        if (!settleModal) return;
+        const sourceLabel = settleModal.source === 'cash' ? 'Cash' : 'Kas Bank';
         setSaving(true);
         try {
+            const payload = settleModal.mode === 'batch'
+                ? { action: 'settle_roi_batch', ids: settleModal.ids, source: settleModal.source }
+                : { id: settleModal.item.id, setor_status: 'sudah', source: settleModal.source };
+
             const res = await fetch('/api/expenses', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: item.id, setor_status: 'sudah' }),
+                body: JSON.stringify(payload),
             });
             const json = await res.json();
             if (!res.ok) {
                 showToast(json.error || 'Gagal memperbarui status setor.', 'error');
             } else {
-                showToast(`Setor ditandai Sudah. Saldo ${sourceLabel} diperbarui.`);
+                setSettleModal(null);
+                showToast(
+                    settleModal.mode === 'batch'
+                        ? `Berhasil menyetor ${json.settledCount || settleModal.count} tagihan ROI ${settleModal.investor}. Saldo ${sourceLabel} diperbarui.`
+                        : `Setor ditandai Sudah. Saldo ${sourceLabel} diperbarui.`
+                );
                 fetchData();
             }
         } catch {
@@ -1288,6 +1314,15 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                     )}
                 </div>
             </div>
+
+            {/* ── CARD BARU: SETORAN ROI INVESTOR MESIN ── */}
+            <RoiInvestorCard
+                roiSummary={data?.roiSummary}
+                isSuperadmin={isSuperadmin}
+                saving={saving}
+                onRequestSettle={handleRequestSettle}
+                onOpenConfig={() => setRoiConfigModalOpen(true)}
+            />
 
             {/* ── RINGKASAN PERIODE (SESUAI FILTER BULAN / TAHUN) ── */}
             <div>
@@ -2671,7 +2706,100 @@ export default function ExpensesPage({ isSuperadmin = false }) {
             )}
 
             {/* ══════════════════════════════════════════════════════════════════
-                MODAL 7: ATUR MESIN, INVESTOR & TARIF ROI
+                MODAL 7: SETOR ROI INVESTOR (PILIH KAS BANK / CASH)
+               ══════════════════════════════════════════════════════════════════ */}
+            {settleModal && (
+                <div style={modalOverlayStyle} onClick={() => !saving && setSettleModal(null)}>
+                    <div style={{ ...modalBoxStyle, maxWidth: '460px' }} onClick={(e) => e.stopPropagation()}>
+                        <div style={{ padding: '1.15rem 1.35rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
+                                {settleModal.mode === 'batch'
+                                    ? `Setor Semua ROI — ${settleModal.investor}`
+                                    : 'Setor Tagihan ROI Investor'}
+                            </h3>
+                            <button type="button" onClick={() => !saving && setSettleModal(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                                <span className="material-icons-round">close</span>
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleConfirmSettle} style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            <div style={{
+                                padding: '0.85rem 1rem',
+                                borderRadius: '10px',
+                                background: 'rgba(16, 185, 129, 0.1)',
+                                border: '1px solid rgba(16, 185, 129, 0.3)',
+                            }}>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                                    {settleModal.mode === 'batch'
+                                        ? `${settleModal.count} tagihan milik ${settleModal.investor} akan ditandai Sudah Setor`
+                                        : settleModal.item?.description}
+                                </div>
+                                <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#10b981', marginTop: '0.25rem' }}>
+                                    {formatCurrency(settleModal.mode === 'batch' ? settleModal.total : settleModal.item?.amount)}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label style={labelStyle}>Dibayar / Ditransfer Dari *</label>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                                    {[
+                                        { value: 'bank', label: 'Kas Bank', icon: 'account_balance', color: '#3b82f6' },
+                                        { value: 'cash', label: 'Cash (Tunai)', icon: 'payments', color: '#10b981' },
+                                    ].map(opt => {
+                                        const active = settleModal.source === opt.value;
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={opt.value}
+                                                onClick={() => setSettleModal(m => ({ ...m, source: opt.value }))}
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '0.4rem',
+                                                    padding: '0.6rem',
+                                                    borderRadius: '8px',
+                                                    border: active ? `2px solid ${opt.color}` : '1px solid var(--border-hover)',
+                                                    background: active ? `${opt.color}1a` : 'var(--bg-primary)',
+                                                    color: active ? opt.color : 'var(--text-secondary)',
+                                                    fontWeight: 700,
+                                                    cursor: 'pointer',
+                                                }}
+                                            >
+                                                <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>{opt.icon}</span>
+                                                {opt.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
+                                    Saldo {settleModal.source === 'cash' ? 'Cash' : 'Kas Bank'} pada Card Laba Bersih akan langsung terpotong setelah dikonfirmasi.
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setSettleModal(null)}
+                                    style={{ padding: '0.55rem 1rem', borderRadius: '8px', border: '1px solid var(--border-hover)', background: 'transparent', color: 'var(--text-secondary)', fontWeight: 600, cursor: 'pointer' }}
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={saving}
+                                    style={{ padding: '0.55rem 1.15rem', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                                >
+                                    {saving ? 'Memproses...' : 'Konfirmasi Sudah Setor'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* ══════════════════════════════════════════════════════════════════
+                MODAL 8: ATUR MESIN, INVESTOR & TARIF ROI
                ══════════════════════════════════════════════════════════════════ */}
             <RoiConfigModal
                 isOpen={roiConfigModalOpen}

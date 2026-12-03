@@ -1,6 +1,19 @@
 import getDb from '@/lib/db';
 import { NextResponse } from 'next/server';
 import { requireSuperadmin } from '@/lib/auth';
+import { syncInternalHppRoiExpenses, deletePendingRoiForTransaction } from '@/lib/roi';
+
+function parseHppDetailsJson(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    try { return JSON.parse(raw); } catch { return null; }
+}
+
+function hasInternalRoiQty(hppDetails) {
+    if (!hppDetails || hppDetails.mode !== 'internal') return false;
+    if (!Array.isArray(hppDetails.machines)) return false;
+    return hppDetails.machines.some(m => (parseInt(m.qty, 10) || 0) > 0);
+}
 
 // ── Accounting logic helpers ─────────────────────────────────────────────────
 // Groups where Debit increases balance and Kredit decreases balance (normal debit balance)
@@ -220,71 +233,130 @@ export async function POST(request) {
 
         const db = getDb();
         const body = await request.json();
+        const isBatch = Array.isArray(body.items);
+        const rawItems = isBatch ? body.items : [body];
 
-        // Validasi HPP Project (Mandatori Pesanan & Sisa Plafon Anggaran)
-        if (body.category_group === 'HPP' || body.linked_order) {
-            const orderId = (body.linked_order || '').trim();
-            if (!orderId) {
-                return NextResponse.json(
-                    { error: 'Pesanan / Project wajib dipilih untuk pencatatan HPP.' },
-                    { status: 400 }
-                );
+        if (rawItems.length === 0) {
+            return NextResponse.json({ error: 'Tidak ada transaksi untuk disimpan.' }, { status: 400 });
+        }
+
+        const preparedItems = [];
+        const batchOrderHppTotals = new Map();
+
+        for (const item of rawItems) {
+            const parsedHpp = parseHppDetailsJson(item.hpp_details);
+            const hppDetailsStr = parsedHpp ? JSON.stringify(parsedHpp) : null;
+            const categorySub = String(item.category_sub || '').trim();
+            const isInternalZeroAllowed = categorySub === 'Internal' && hasInternalRoiQty(parsedHpp);
+
+            if (item.category_group === 'HPP' || item.linked_order) {
+                const orderId = (item.linked_order || '').trim();
+                if (!orderId) {
+                    return NextResponse.json(
+                        { error: 'Pesanan / Project wajib dipilih untuk pencatatan HPP.' },
+                        { status: 400 }
+                    );
+                }
+
+                const order = db.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').get(orderId);
+                if (!order) {
+                    return NextResponse.json(
+                        { error: `Pesanan "${orderId}" tidak ditemukan.` },
+                        { status: 404 }
+                    );
+                }
+
+                const amountOut = Number(item.amount_out) || 0;
+                if (amountOut < 0 || (!isInternalZeroAllowed && amountOut <= 0)) {
+                    return NextResponse.json(
+                        { error: 'Jumlah pengeluaran (Kredit) harus lebih dari 0 dan tidak boleh minus.' },
+                        { status: 400 }
+                    );
+                }
+
+                const nextOrderTotal = (batchOrderHppTotals.get(orderId) || 0) + amountOut;
+                batchOrderHppTotals.set(orderId, nextOrderTotal);
+
+                // Hitung HPP yang sudah tercatat sebelumnya untuk pesanan ini
+                const existingHppRow = db.prepare(`
+                    SELECT COALESCE(SUM(amount_out), 0) as totalHpp
+                    FROM transactions
+                    WHERE order_id = ? AND category_group = 'HPP' AND deleted_at IS NULL
+                `).get(orderId);
+                const existingHpp = Number(existingHppRow?.totalHpp) || 0;
+                const orderPrice = Number(order.price) || 0;
+                const sisaPlafon = Math.max(0, orderPrice - existingHpp);
+
+                if (nextOrderTotal > sisaPlafon) {
+                    return NextResponse.json(
+                        {
+                            error: `Nominal HPP (Rp ${nextOrderTotal.toLocaleString('id-ID')}) melebihi sisa plafon anggaran proyek (Maksimal Rp ${sisaPlafon.toLocaleString('id-ID')}). Total nilai proyek: Rp ${orderPrice.toLocaleString('id-ID')}, HPP terpakai sebelumnya: Rp ${existingHpp.toLocaleString('id-ID')}.`
+                        },
+                        { status: 400 }
+                    );
+                }
             }
 
-            const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-            if (!order) {
-                return NextResponse.json(
-                    { error: `Pesanan "${orderId}" tidak ditemukan.` },
-                    { status: 404 }
-                );
-            }
-
-            const amountOut = Number(body.amount_out) || 0;
-            if (amountOut <= 0) {
-                return NextResponse.json(
-                    { error: 'Jumlah pengeluaran (Kredit) harus lebih dari 0 dan tidak boleh minus.' },
-                    { status: 400 }
-                );
-            }
-
-            // Hitung HPP yang sudah tercatat sebelumnya untuk pesanan ini
-            const existingHppRow = db.prepare(`
-                SELECT COALESCE(SUM(amount_out), 0) as totalHpp
-                FROM transactions
-                WHERE order_id = ? AND category_group = 'HPP'
-            `).get(orderId);
-            const existingHpp = Number(existingHppRow?.totalHpp) || 0;
-            const orderPrice = Number(order.price) || 0;
-            const sisaPlafon = Math.max(0, orderPrice - existingHpp);
-
-            if (amountOut > sisaPlafon) {
-                return NextResponse.json(
-                    { 
-                        error: `Nominal HPP (Rp ${amountOut.toLocaleString('id-ID')}) melebihi sisa plafon anggaran proyek (Maksimal Rp ${sisaPlafon.toLocaleString('id-ID')}). Total nilai proyek: Rp ${orderPrice.toLocaleString('id-ID')}, HPP terpakai sebelumnya: Rp ${existingHpp.toLocaleString('id-ID')}.` 
-                    },
-                    { status: 400 }
-                );
-            }
+            preparedItems.push({
+                date: item.date,
+                description: item.description,
+                customer: item.customer || '',
+                category_group: item.category_group || '',
+                category: item.category || '',
+                category_sub: categorySub,
+                tx_type: item.tx_type || 'debit',
+                amount_in: Number(item.amount_in) || 0,
+                amount_out: Number(item.amount_out) || 0,
+                order_id: item.linked_order || null,
+                hpp_details_str: hppDetailsStr,
+                parsed_hpp: parsedHpp,
+            });
         }
 
         const stmt = db.prepare(`
-            INSERT INTO transactions (date, description, customer, category_group, category, category_sub, tx_type, amount_in, amount_out, order_id, type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')
+            INSERT INTO transactions (date, description, customer, category_group, category, category_sub, tx_type, amount_in, amount_out, order_id, type, hpp_details)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)
         `);
 
-        const result = stmt.run(
-            body.date,
-            body.description,
-            body.customer || '',
-            body.category_group || '',
-            body.category || '',
-            body.category_sub || '',
-            body.tx_type || 'debit',
-            body.amount_in || 0,
-            body.amount_out || 0,
-            body.linked_order || null
-        );
-        const newTx = db.prepare('SELECT * FROM transactions WHERE id = ?').get(result.lastInsertRowid);
+        let roiCreatedCount = 0;
+        const createdIds = db.transaction(() => {
+            const ids = [];
+            for (const p of preparedItems) {
+                const result = stmt.run(
+                    p.date,
+                    p.description,
+                    p.customer,
+                    p.category_group,
+                    p.category,
+                    p.category_sub,
+                    p.tx_type,
+                    p.amount_in,
+                    p.amount_out,
+                    p.order_id,
+                    p.hpp_details_str
+                );
+                const txId = Number(result.lastInsertRowid);
+                ids.push(txId);
+
+                if (p.category_sub === 'Internal' && p.parsed_hpp?.mode === 'internal') {
+                    roiCreatedCount += syncInternalHppRoiExpenses(db, {
+                        transactionId: txId,
+                        orderId: p.order_id,
+                        date: p.date,
+                        internalDetails: p.parsed_hpp,
+                    });
+                }
+            }
+            return ids;
+        })();
+
+        if (isBatch) {
+            const placeholders = createdIds.map(() => '?').join(',');
+            const createdList = db.prepare(`SELECT * FROM transactions WHERE id IN (${placeholders})`).all(...createdIds);
+            return NextResponse.json({ items: createdList, roiCreatedCount }, { status: 201 });
+        }
+
+        const newTx = db.prepare('SELECT * FROM transactions WHERE id = ?').get(createdIds[0]);
         return NextResponse.json(newTx, { status: 201 });
     } catch (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
@@ -387,7 +459,13 @@ export async function PUT(request) {
 
         // For normal (manual) transactions: standard update
         const targetCategoryGroup = body.category_group ?? existing.category_group;
+        const targetCategorySub = body.category_sub !== undefined ? String(body.category_sub || '').trim() : (existing.category_sub || '');
         const targetOrderId = (body.linked_order ?? existing.order_id ?? '').trim();
+        const nextHppDetails = body.hpp_details !== undefined
+            ? parseHppDetailsJson(body.hpp_details)
+            : parseHppDetailsJson(existing.hpp_details);
+        const nextHppDetailsStr = nextHppDetails ? JSON.stringify(nextHppDetails) : null;
+        const isInternalZeroAllowed = targetCategorySub === 'Internal' && hasInternalRoiQty(nextHppDetails);
 
         if (targetCategoryGroup === 'HPP' || targetOrderId) {
             if (!targetOrderId) {
@@ -397,7 +475,7 @@ export async function PUT(request) {
                 );
             }
 
-            const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(targetOrderId);
+            const order = db.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').get(targetOrderId);
             if (!order) {
                 return NextResponse.json(
                     { error: `Pesanan "${targetOrderId}" tidak ditemukan.` },
@@ -406,7 +484,7 @@ export async function PUT(request) {
             }
 
             const amountOut = Number(body.amount_out ?? existing.amount_out) || 0;
-            if (amountOut <= 0) {
+            if (amountOut < 0 || (!isInternalZeroAllowed && amountOut <= 0)) {
                 return NextResponse.json(
                     { error: 'Jumlah pengeluaran (Kredit) harus lebih dari 0 dan tidak boleh minus.' },
                     { status: 400 }
@@ -417,7 +495,7 @@ export async function PUT(request) {
             const existingHppRow = db.prepare(`
                 SELECT COALESCE(SUM(amount_out), 0) as totalHpp
                 FROM transactions
-                WHERE order_id = ? AND category_group = 'HPP' AND id != ?
+                WHERE order_id = ? AND category_group = 'HPP' AND deleted_at IS NULL AND id != ?
             `).get(targetOrderId, id);
             const existingHpp = Number(existingHppRow?.totalHpp) || 0;
             const orderPrice = Number(order.price) || 0;
@@ -425,32 +503,47 @@ export async function PUT(request) {
 
             if (amountOut > sisaPlafon) {
                 return NextResponse.json(
-                    { 
-                        error: `Nominal HPP (Rp ${amountOut.toLocaleString('id-ID')}) melebihi sisa plafon anggaran proyek (Maksimal Rp ${sisaPlafon.toLocaleString('id-ID')}).` 
+                    {
+                        error: `Nominal HPP (Rp ${amountOut.toLocaleString('id-ID')}) melebihi sisa plafon anggaran proyek (Maksimal Rp ${sisaPlafon.toLocaleString('id-ID')}).`
                     },
                     { status: 400 }
                 );
             }
         }
 
+        const nextDate = body.date ?? existing.date;
         const stmt = db.prepare(`
-            UPDATE transactions SET date=?, description=?, customer=?, category_group=?, category=?, category_sub=?, tx_type=?, amount_in=?, amount_out=?, order_id=?
+            UPDATE transactions SET date=?, description=?, customer=?, category_group=?, category=?, category_sub=?, tx_type=?, amount_in=?, amount_out=?, order_id=?, hpp_details=?
             WHERE id=?
         `);
 
-        stmt.run(
-            body.date ?? existing.date,
-            body.description ?? existing.description,
-            body.customer ?? existing.customer ?? '',
-            body.category_group ?? existing.category_group ?? '',
-            body.category ?? existing.category,
-            body.category_sub ?? existing.category_sub ?? '',
-            body.tx_type ?? existing.tx_type ?? 'debit',
-            body.amount_in ?? existing.amount_in,
-            body.amount_out ?? existing.amount_out,
-            body.linked_order ?? existing.order_id ?? null,
-            id
-        );
+        db.transaction(() => {
+            stmt.run(
+                nextDate,
+                body.description ?? existing.description,
+                body.customer ?? existing.customer ?? '',
+                targetCategoryGroup ?? '',
+                body.category ?? existing.category,
+                targetCategorySub,
+                body.tx_type ?? existing.tx_type ?? 'debit',
+                body.amount_in ?? existing.amount_in,
+                body.amount_out ?? existing.amount_out,
+                targetOrderId || null,
+                nextHppDetailsStr,
+                id
+            );
+
+            if (targetCategorySub === 'Internal' && nextHppDetails?.mode === 'internal') {
+                syncInternalHppRoiExpenses(db, {
+                    transactionId: id,
+                    orderId: targetOrderId || null,
+                    date: nextDate,
+                    internalDetails: nextHppDetails,
+                });
+            } else if (existing.category_sub === 'Internal' || parseHppDetailsJson(existing.hpp_details)?.mode === 'internal') {
+                deletePendingRoiForTransaction(db, id);
+            }
+        })();
 
         const updated = db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
         return NextResponse.json(updated);
@@ -516,7 +609,10 @@ export async function DELETE(request) {
             });
         }
 
-        db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+        db.transaction(() => {
+            deletePendingRoiForTransaction(db, id);
+            db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+        })();
         return NextResponse.json({ message: 'Transaction deleted', id });
     } catch (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
