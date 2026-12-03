@@ -1,4 +1,5 @@
 import getDb from '@/lib/db';
+import { getRoiConfig } from '@/lib/roi';
 import { NextResponse } from 'next/server';
 import { requireSuperadmin } from '@/lib/auth';
 
@@ -12,6 +13,7 @@ export const EXPENSE_CATEGORIES = [
     'Biaya Gaji',
     'Makan Siang',
     'Zakat, Shodaqah dan Sponsorship',
+    'Biaya ROI Mesin',
 ];
 
 export async function GET(request) {
@@ -50,10 +52,18 @@ export async function GET(request) {
                 COALESCE(SUM(CASE WHEN source = 'bank' THEN amount ELSE 0 END), 0) as bank_out,
                 COALESCE(SUM(CASE WHEN source = 'cash' THEN amount ELSE 0 END), 0) as cash_out
             FROM expenses
-            WHERE date >= ?
+            WHERE date >= ? AND COALESCE(setor_status, 'sudah') = 'sudah'
         `).get(startingDate);
         const expenseBankSinceStart = expSinceStart.bank_out || 0;
         const expenseCashSinceStart = expSinceStart.cash_out || 0;
+
+        const pendingRoiSinceStart = db.prepare(`
+            SELECT
+                COALESCE(SUM(amount), 0) as pending_total,
+                COUNT(*) as pending_count
+            FROM expenses
+            WHERE date >= ? AND setor_status = 'belum'
+        `).get(startingDate);
 
         const allocTotals = db.prepare(`
             SELECT
@@ -118,16 +128,24 @@ export async function GET(request) {
                 COALESCE(SUM(CASE WHEN source = 'cash' THEN amount ELSE 0 END), 0) as cash_exp,
                 COUNT(*) as count_exp
             FROM expenses
-            ${expPeriodFilter}
+            ${expPeriodFilter} AND COALESCE(setor_status, 'sudah') = 'sudah'
         `).get(...expPeriodParams);
         const periodExpenses = periodExpTotals.total_exp || 0;
         const periodNetProfit = periodGrossProfit - periodExpenses;
 
-        // 4. Category breakdown untuk periode terpilih
+        const periodPendingRoi = db.prepare(`
+            SELECT
+                COALESCE(SUM(amount), 0) as pending_total,
+                COUNT(*) as pending_count
+            FROM expenses
+            ${expPeriodFilter} AND setor_status = 'belum'
+        `).get(...expPeriodParams);
+
+        // 4. Category breakdown untuk periode terpilih (hanya biaya yang sudah disetor)
         const catRows = db.prepare(`
             SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
             FROM expenses
-            ${expPeriodFilter}
+            ${expPeriodFilter} AND COALESCE(setor_status, 'sudah') = 'sudah'
             GROUP BY category
             ORDER BY total DESC
         `).all(...expPeriodParams);
@@ -191,6 +209,8 @@ export async function GET(request) {
                 expenseBankSinceStart,
                 expenseCashSinceStart,
                 totalExpenseSinceStart: expenseBankSinceStart + expenseCashSinceStart,
+                pendingRoiTotal: pendingRoiSinceStart.pending_total || 0,
+                pendingRoiCount: pendingRoiSinceStart.pending_count || 0,
             },
             period: {
                 totalIn: periodIn,
@@ -201,12 +221,15 @@ export async function GET(request) {
                 cashExpenses: periodExpTotals.cash_exp || 0,
                 expenseCount: periodExpTotals.count_exp || 0,
                 netProfit: periodNetProfit,
+                pendingRoiTotal: periodPendingRoi.pending_total || 0,
+                pendingRoiCount: periodPendingRoi.pending_count || 0,
             },
             categoryBreakdown: catRows,
             expenses,
             transfers,
             availableYears,
             categories: EXPENSE_CATEGORIES,
+            roiConfig: getRoiConfig(db),
         });
     } catch (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
@@ -221,28 +244,57 @@ export async function POST(request) {
         const db = getDb();
         const body = await request.json();
 
-        const date = (body.date || '').trim();
-        const category = (body.category || '').trim();
-        const description = (body.description || '').trim();
-        const source = body.source === 'bank' ? 'bank' : 'cash';
-        const amount = parseInt(body.amount, 10);
-
-        if (!date) {
-            return NextResponse.json({ error: 'Tanggal biaya wajib diisi.' }, { status: 400 });
-        }
-        if (!category) {
-            return NextResponse.json({ error: 'Kategori biaya wajib dipilih.' }, { status: 400 });
-        }
-        if (isNaN(amount) || amount <= 0 || amount > 999999999999999) {
-            return NextResponse.json({ error: 'Nominal biaya harus lebih dari 0.' }, { status: 400 });
+        const rawItems = Array.isArray(body.items) ? body.items : [body];
+        if (rawItems.length === 0) {
+            return NextResponse.json({ error: 'Tidak ada data biaya untuk disimpan.' }, { status: 400 });
         }
 
-        const result = db.prepare(`
-            INSERT INTO expenses (date, category, description, amount, source)
-            VALUES (?, ?, ?, ?, ?)
-        `).run(date, category, description, amount, source);
+        const preparedItems = [];
+        for (const item of rawItems) {
+            const date = (item.date || '').trim();
+            const category = (item.category || '').trim();
+            const description = (item.description || '').trim();
+            const source = item.source === 'bank' ? 'bank' : 'cash';
+            const amount = parseInt(item.amount, 10);
+            const setorStatus = item.setor_status === 'belum' ? 'belum' : 'sudah';
+            const roiDetails = item.roi_details
+                ? (typeof item.roi_details === 'string' ? item.roi_details : JSON.stringify(item.roi_details))
+                : null;
 
-        const created = db.prepare('SELECT * FROM expenses WHERE id = ?').get(result.lastInsertRowid);
+            if (!date) {
+                return NextResponse.json({ error: 'Tanggal biaya wajib diisi.' }, { status: 400 });
+            }
+            if (!category) {
+                return NextResponse.json({ error: 'Kategori biaya wajib dipilih.' }, { status: 400 });
+            }
+            if (isNaN(amount) || amount <= 0 || amount > 999999999999999) {
+                return NextResponse.json({ error: 'Nominal biaya harus lebih dari 0.' }, { status: 400 });
+            }
+
+            preparedItems.push({ date, category, description, amount, source, setorStatus, roiDetails });
+        }
+
+        const insertStmt = db.prepare(`
+            INSERT INTO expenses (date, category, description, amount, source, setor_status, roi_details)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const createdIds = db.transaction(() => {
+            const ids = [];
+            for (const it of preparedItems) {
+                const res = insertStmt.run(it.date, it.category, it.description, it.amount, it.source, it.setorStatus, it.roiDetails);
+                ids.push(res.lastInsertRowid);
+            }
+            return ids;
+        })();
+
+        if (Array.isArray(body.items)) {
+            const placeholders = createdIds.map(() => '?').join(',');
+            const createdList = db.prepare(`SELECT * FROM expenses WHERE id IN (${placeholders})`).all(...createdIds);
+            return NextResponse.json({ items: createdList }, { status: 201 });
+        }
+
+        const created = db.prepare('SELECT * FROM expenses WHERE id = ?').get(createdIds[0]);
         return NextResponse.json(created, { status: 201 });
     } catch (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
@@ -271,7 +323,13 @@ export async function PUT(request) {
         const category = (body.category || existing.category).trim();
         const description = body.description !== undefined ? String(body.description).trim() : existing.description;
         const source = body.source === 'bank' ? 'bank' : (body.source === 'cash' ? 'cash' : existing.source);
-        const amount = parseInt(body.amount, 10);
+        const amount = body.amount !== undefined ? parseInt(body.amount, 10) : existing.amount;
+        const setorStatus = body.setor_status === 'belum'
+            ? 'belum'
+            : (body.setor_status === 'sudah' ? 'sudah' : (existing.setor_status || 'sudah'));
+        const roiDetails = body.roi_details !== undefined
+            ? (body.roi_details === null ? null : (typeof body.roi_details === 'string' ? body.roi_details : JSON.stringify(body.roi_details)))
+            : existing.roi_details;
 
         if (isNaN(amount) || amount <= 0 || amount > 999999999999999) {
             return NextResponse.json({ error: 'Nominal biaya harus lebih dari 0.' }, { status: 400 });
@@ -279,9 +337,9 @@ export async function PUT(request) {
 
         db.prepare(`
             UPDATE expenses
-            SET date = ?, category = ?, description = ?, amount = ?, source = ?
+            SET date = ?, category = ?, description = ?, amount = ?, source = ?, setor_status = ?, roi_details = ?
             WHERE id = ?
-        `).run(date, category, description, amount, source, id);
+        `).run(date, category, description, amount, source, setorStatus, roiDetails, id);
 
         const updated = db.prepare('SELECT * FROM expenses WHERE id = ?').get(id);
         return NextResponse.json(updated);

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
+import { useDialog } from './DialogProvider';
+import RoiConfigModal from './RoiConfigModal';
 
 const EXPENSE_CATEGORIES = [
     'Biaya Transfer & Adm Bank',
@@ -12,6 +14,7 @@ const EXPENSE_CATEGORIES = [
     'Biaya Gaji',
     'Makan Siang',
     'Zakat, Shodaqah dan Sponsorship',
+    'Biaya ROI Mesin',
 ];
 
 const CATEGORY_COLORS = {
@@ -24,7 +27,120 @@ const CATEGORY_COLORS = {
     'Biaya Gaji': '#10b981',
     'Makan Siang': '#f97316',
     'Zakat, Shodaqah dan Sponsorship': '#14b8a6',
+    'Biaya ROI Mesin': '#6366f1',
 };
+
+const INVESTOR_PALETTE = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+
+const LEGACY_ROI_RATES = {
+    'Jersey': { jahit: 500, overdeck: 550, obras: 650, rantai: 650 },
+    'Kaos Oblong': { jahit: 400, overdeck: 450, obras: 550, rantai: 550 },
+    'Celana': { jahit: 300, overdeck: 350, obras: 450, rantai: 550 },
+};
+
+const LEGACY_MACHINE_DEFS = {
+    Haris: [
+        { key: 'jahit', name: 'Mesin Jahit' },
+        { key: 'overdeck', name: 'Mesin Overdeck' },
+        { key: 'obras', name: 'Mesin Obras' },
+    ],
+    Azam: [
+        { key: 'rantai', name: 'Mesin Rantai' },
+    ],
+};
+
+function buildDynamicRoiDescription(investorName, garmentName, items, extraNote) {
+    const parts = items
+        .filter(it => it.qty > 0)
+        .map(it => `${String(it.machine_name || '').replace(/^Mesin\s+/i, '')}: ${it.qty}`);
+    const base = `ROI Mesin (${garmentName}) → ${investorName} [${parts.join(', ')}]`;
+    return extraNote && extraNote.trim() ? `${base} • ${extraNote.trim()}` : base;
+}
+
+function computeDynamicRoiBreakdown(roiConfig, garmentTypeId, qtyMap = {}, options = {}) {
+    const { investorFilter = '', snapshotItems = null, snapshotGarmentName = '' } = options;
+
+    if (Array.isArray(snapshotItems) && snapshotItems.length > 0) {
+        const items = snapshotItems.map((it) => {
+            const key = String(it.machine_id);
+            const qty = Math.max(0, parseInt(qtyMap[key], 10) || 0);
+            const rate = Math.max(0, Number(it.rate) || 0);
+            return {
+                machine_id: it.machine_id,
+                machine_name: it.machine_name,
+                rate,
+                qty,
+                subtotal: qty * rate,
+            };
+        });
+        const total = items.reduce((sum, it) => sum + it.subtotal, 0);
+        const invName = investorFilter || 'Investor';
+        return {
+            garmentName: snapshotGarmentName || 'Jenis Jahitan',
+            usingSnapshot: true,
+            groups: [{
+                investor: invName,
+                color: INVESTOR_PALETTE[0],
+                items,
+                total,
+            }],
+            grandTotal: total,
+        };
+    }
+
+    const garmentTypes = roiConfig?.garmentTypes || [];
+    const machines = roiConfig?.machines || [];
+    const rates = roiConfig?.rates || {};
+    const selectedGarment = garmentTypes.find(g => String(g.id) === String(garmentTypeId));
+    const garmentName = selectedGarment?.name || '';
+
+    const groupMap = new Map();
+    const groups = [];
+    for (const m of machines) {
+        if (m.is_active !== 1) continue;
+        if (investorFilter && m.investor_name !== investorFilter) continue;
+        const rate = Math.max(0, Number(rates[String(m.id)]?.[String(garmentTypeId)] ?? 0));
+        if (rate <= 0) continue; // Sembunyikan mesin dengan tarif Rp 0
+
+        const key = String(m.id);
+        const qty = Math.max(0, parseInt(qtyMap[key], 10) || 0);
+        const item = {
+            machine_id: m.id,
+            machine_name: m.machine_name,
+            rate,
+            qty,
+            subtotal: qty * rate,
+        };
+
+        if (!groupMap.has(m.investor_name)) {
+            const grp = {
+                investor: m.investor_name,
+                color: INVESTOR_PALETTE[groups.length % INVESTOR_PALETTE.length],
+                items: [],
+                total: 0,
+            };
+            groupMap.set(m.investor_name, grp);
+            groups.push(grp);
+        }
+        const grp = groupMap.get(m.investor_name);
+        grp.items.push(item);
+        grp.total += item.subtotal;
+    }
+
+    const grandTotal = groups.reduce((sum, g) => sum + g.total, 0);
+    return {
+        garmentName,
+        usingSnapshot: false,
+        groups,
+        grandTotal,
+    };
+}
+
+function parseRoiDetails(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    try { return JSON.parse(raw); } catch { return null; }
+}
 
 const monthOptions = [
     { value: '', label: 'Semua Bulan' },
@@ -56,6 +172,7 @@ function getTodayStr() {
 }
 
 export default function ExpensesPage({ isSuperadmin = false }) {
+    const { confirmDialog } = useDialog();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -77,6 +194,7 @@ export default function ExpensesPage({ isSuperadmin = false }) {
     const [deleteTarget, setDeleteTarget] = useState(null); // null | expense row
     const [deleteTransferTarget, setDeleteTransferTarget] = useState(null); // null | transfer row
     const [showTransfersHistory, setShowTransfersHistory] = useState(false);
+    const [roiConfigModalOpen, setRoiConfigModalOpen] = useState(false);
 
     function showToast(message, type = 'success') {
         setToast({ message, type });
@@ -148,6 +266,8 @@ export default function ExpensesPage({ isSuperadmin = false }) {
 
     // ── Open Modals ────────────────────────────────────────────────────────────
     function openAddExpense() {
+        const activeGarments = (data?.roiConfig?.garmentTypes || []).filter(g => g.is_active === 1);
+        const firstGarmentId = activeGarments[0] ? String(activeGarments[0].id) : '';
         setExpenseModal({
             mode: 'add',
             form: {
@@ -156,11 +276,95 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                 source: 'cash',
                 amount: '',
                 description: '',
+                setor_status: 'belum',
+                roi_garment_id: firstGarmentId,
+                roi_qty: {},
+                roi_investor: '',
+                roi_use_snapshot: false,
+                roi_snapshot_items: null,
+                roi_snapshot_garment: '',
             },
         });
     }
 
     function openEditExpense(item) {
+        const roi = parseRoiDetails(item.roi_details);
+        const garmentTypes = data?.roiConfig?.garmentTypes || [];
+        const activeGarments = garmentTypes.filter(g => g.is_active === 1);
+        const defaultGarmentId = activeGarments[0] ? String(activeGarments[0].id) : (garmentTypes[0] ? String(garmentTypes[0].id) : '');
+
+        if (roi && roi.version === 2 && Array.isArray(roi.items)) {
+            const matchedGt = garmentTypes.find(g => String(g.id) === String(roi.garmentTypeId))
+                || garmentTypes.find(g => g.name.toLowerCase() === String(roi.garmentType || '').toLowerCase());
+            const qtyMap = {};
+            for (const it of roi.items) {
+                qtyMap[String(it.machine_id)] = it.qty ? String(it.qty) : '';
+            }
+            setExpenseModal({
+                mode: 'edit',
+                form: {
+                    id: item.id,
+                    date: item.date,
+                    category: item.category,
+                    source: item.source || 'cash',
+                    amount: String(item.amount || ''),
+                    description: roi.note || '',
+                    setor_status: item.setor_status || 'sudah',
+                    roi_garment_id: matchedGt ? String(matchedGt.id) : defaultGarmentId,
+                    roi_qty: qtyMap,
+                    roi_investor: roi.investor || '',
+                    roi_use_snapshot: true,
+                    roi_snapshot_items: roi.items,
+                    roi_snapshot_garment: roi.garmentType || matchedGt?.name || '',
+                },
+            });
+            return;
+        }
+
+        if (roi && roi.qty) {
+            // Backward compatibility for v1 ROI records
+            const investor = roi.investor || 'Haris';
+            const garmentName = roi.garmentType || 'Jersey';
+            const matchedGt = garmentTypes.find(g => g.name.toLowerCase() === garmentName.toLowerCase());
+            const legacyRates = LEGACY_ROI_RATES[garmentName] || LEGACY_ROI_RATES['Jersey'];
+            const defs = LEGACY_MACHINE_DEFS[investor] || LEGACY_MACHINE_DEFS.Haris;
+            const dbMachines = (data?.roiConfig?.machines || []).filter(m => m.investor_name === investor);
+
+            const snapItems = [];
+            const qtyMap = {};
+            for (const def of defs) {
+                const matchedDbMachine = dbMachines.find(m => m.machine_name.toLowerCase() === def.name.toLowerCase());
+                const mId = matchedDbMachine ? matchedDbMachine.id : def.key;
+                const qVal = Number(roi.qty[def.key]) || 0;
+                snapItems.push({
+                    machine_id: mId,
+                    machine_name: matchedDbMachine ? matchedDbMachine.machine_name : def.name,
+                    rate: legacyRates[def.key] || 0,
+                });
+                qtyMap[String(mId)] = qVal > 0 ? String(qVal) : '';
+            }
+
+            setExpenseModal({
+                mode: 'edit',
+                form: {
+                    id: item.id,
+                    date: item.date,
+                    category: item.category,
+                    source: item.source || 'cash',
+                    amount: String(item.amount || ''),
+                    description: roi.note || '',
+                    setor_status: item.setor_status || 'sudah',
+                    roi_garment_id: matchedGt ? String(matchedGt.id) : defaultGarmentId,
+                    roi_qty: qtyMap,
+                    roi_investor: investor,
+                    roi_use_snapshot: true,
+                    roi_snapshot_items: snapItems,
+                    roi_snapshot_garment: garmentName,
+                },
+            });
+            return;
+        }
+
         setExpenseModal({
             mode: 'edit',
             form: {
@@ -170,6 +374,13 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                 source: item.source || 'cash',
                 amount: String(item.amount || ''),
                 description: item.description || '',
+                setor_status: item.setor_status || 'sudah',
+                roi_garment_id: defaultGarmentId,
+                roi_qty: {},
+                roi_investor: '',
+                roi_use_snapshot: false,
+                roi_snapshot_items: null,
+                roi_snapshot_garment: '',
             },
         });
     }
@@ -208,24 +419,166 @@ export default function ExpensesPage({ isSuperadmin = false }) {
         e.preventDefault();
         if (!expenseModal) return;
         const { mode, form } = expenseModal;
-        const amountNum = parseInt(String(form.amount).replace(/\D/g, ''), 10);
-        if (!form.date || !form.category || isNaN(amountNum) || amountNum <= 0) {
-            showToast('Lengkapi tanggal, kategori, dan nominal biaya (> 0).', 'error');
+
+        if (!form.date || !form.category) {
+            showToast('Tanggal dan kategori biaya wajib diisi.', 'error');
             return;
         }
+
+        let requestBody;
+        let savedInvestorsLabel = '';
+        if (form.category === 'Biaya ROI Mesin') {
+            const useSnapshot = mode === 'edit' && form.roi_use_snapshot && Array.isArray(form.roi_snapshot_items);
+            const activeGarments = (data?.roiConfig?.garmentTypes || []).filter(g => g.is_active === 1);
+            const effectiveGarmentId = form.roi_garment_id || (activeGarments[0] ? String(activeGarments[0].id) : '');
+            const roi = computeDynamicRoiBreakdown(data?.roiConfig, effectiveGarmentId, form.roi_qty, {
+                investorFilter: mode === 'edit' ? form.roi_investor : '',
+                snapshotItems: useSnapshot ? form.roi_snapshot_items : null,
+                snapshotGarmentName: form.roi_snapshot_garment,
+            });
+            const setorStatus = form.setor_status === 'belum' ? 'belum' : 'sudah';
+            const garmentIdNum = parseInt(effectiveGarmentId, 10) || null;
+            const garmentName = roi.garmentName || form.roi_snapshot_garment || 'Jenis Jahitan';
+
+            if (mode === 'add') {
+                const items = [];
+                const investorNames = [];
+                for (const grp of roi.groups) {
+                    if (grp.total <= 0) continue;
+                    const snapshotList = grp.items.map(it => ({
+                        machine_id: it.machine_id,
+                        machine_name: it.machine_name,
+                        rate: it.rate,
+                        qty: it.qty,
+                        subtotal: it.subtotal,
+                    }));
+                    investorNames.push(grp.investor);
+                    items.push({
+                        date: form.date,
+                        category: 'Biaya ROI Mesin',
+                        source: form.source,
+                        amount: grp.total,
+                        description: buildDynamicRoiDescription(grp.investor, garmentName, snapshotList, form.description),
+                        setor_status: setorStatus,
+                        roi_details: {
+                            version: 2,
+                            investor: grp.investor,
+                            garmentTypeId: garmentIdNum,
+                            garmentType: garmentName,
+                            items: snapshotList,
+                            note: form.description || '',
+                        },
+                    });
+                }
+                if (items.length === 0) {
+                    showToast('Isi Qty minimal pada salah satu mesin (> 0).', 'error');
+                    return;
+                }
+                savedInvestorsLabel = investorNames.join(' & ');
+                requestBody = { items };
+            } else {
+                const targetGroup = roi.groups.find(g => g.investor === form.roi_investor) || roi.groups[0];
+                const investorName = form.roi_investor || targetGroup?.investor || 'Investor';
+                const amountNum = targetGroup?.total || 0;
+                if (!targetGroup || amountNum <= 0) {
+                    showToast(`Isi Qty minimal 1 mesin milik ${investorName} (> 0).`, 'error');
+                    return;
+                }
+                const snapshotList = targetGroup.items.map(it => ({
+                    machine_id: it.machine_id,
+                    machine_name: it.machine_name,
+                    rate: it.rate,
+                    qty: it.qty,
+                    subtotal: it.subtotal,
+                }));
+                requestBody = {
+                    id: form.id,
+                    date: form.date,
+                    category: 'Biaya ROI Mesin',
+                    source: form.source,
+                    amount: amountNum,
+                    description: buildDynamicRoiDescription(investorName, garmentName, snapshotList, form.description),
+                    setor_status: setorStatus,
+                    roi_details: {
+                        version: 2,
+                        investor: investorName,
+                        garmentTypeId: useSnapshot ? null : garmentIdNum,
+                        garmentType: garmentName,
+                        items: snapshotList,
+                        note: form.description || '',
+                    },
+                };
+            }
+        } else {
+            const amountNum = parseInt(String(form.amount).replace(/\D/g, ''), 10);
+            if (isNaN(amountNum) || amountNum <= 0) {
+                showToast('Lengkapi tanggal, kategori, dan nominal biaya (> 0).', 'error');
+                return;
+            }
+            requestBody = {
+                id: form.id,
+                date: form.date,
+                category: form.category,
+                source: form.source,
+                amount: amountNum,
+                description: form.description,
+                setor_status: 'sudah',
+                roi_details: null,
+            };
+        }
+
         setSaving(true);
         try {
             const res = await fetch('/api/expenses', {
                 method: mode === 'edit' ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...form, amount: amountNum }),
+                body: JSON.stringify(requestBody),
             });
             const json = await res.json();
             if (!res.ok) {
                 showToast(json.error || 'Gagal menyimpan biaya.', 'error');
             } else {
                 setExpenseModal(null);
-                showToast(mode === 'edit' ? 'Biaya berhasil diperbarui.' : 'Biaya berhasil ditambahkan.');
+                showToast(
+                    mode === 'edit'
+                        ? 'Biaya berhasil diperbarui.'
+                        : (Array.isArray(json.items) && json.items.length > 1
+                            ? `Berhasil mencatat ${json.items.length} baris ROI Mesin (${savedInvestorsLabel}).`
+                            : 'Biaya berhasil ditambahkan.')
+                );
+                fetchData();
+            }
+        } catch {
+            showToast('Terjadi kesalahan jaringan.', 'error');
+        }
+        setSaving(false);
+    }
+
+    async function handleMarkSetor(item) {
+        const sourceLabel = item.source === 'bank' ? 'Kas Bank' : 'Cash';
+        const ok = await confirmDialog({
+            title: 'Tandai Sudah Setor?',
+            message: `Tandai "${item.description}" sebesar ${formatCurrency(item.amount)} sebagai Sudah Setor?`,
+            note: `Saldo ${sourceLabel} pada Card Laba Bersih akan otomatis berkurang sebesar ${formatCurrency(item.amount)}.`,
+            variant: 'success',
+            icon: 'check_circle',
+            confirmText: 'Ya, Sudah Setor',
+            cancelText: 'Batal',
+        });
+        if (!ok) return;
+
+        setSaving(true);
+        try {
+            const res = await fetch('/api/expenses', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: item.id, setor_status: 'sudah' }),
+            });
+            const json = await res.json();
+            if (!res.ok) {
+                showToast(json.error || 'Gagal memperbarui status setor.', 'error');
+            } else {
+                showToast(`Setor ditandai Sudah. Saldo ${sourceLabel} diperbarui.`);
                 fetchData();
             }
         } catch {
@@ -510,10 +863,32 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                 </div>
 
                 {isSuperadmin && (
-                    <button className="btn-add" onClick={openAddExpense} style={{ padding: '0.55rem 1.15rem' }}>
-                        <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
-                        Tambah Biaya
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            onClick={() => setRoiConfigModalOpen(true)}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.4rem',
+                                padding: '0.52rem 0.95rem',
+                                borderRadius: '10px',
+                                border: '1px solid rgba(99, 102, 241, 0.4)',
+                                background: 'rgba(99, 102, 241, 0.12)',
+                                color: '#818cf8',
+                                fontWeight: 700,
+                                fontSize: '0.86rem',
+                                cursor: 'pointer',
+                            }}
+                        >
+                            <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>tune</span>
+                            Atur ROI
+                        </button>
+                        <button className="btn-add" onClick={openAddExpense} style={{ padding: '0.55rem 1.15rem' }}>
+                            <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
+                            Tambah Biaya
+                        </button>
+                    </div>
                 )}
             </div>
 
@@ -952,6 +1327,11 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
                             Bank {formatCurrency(period.bankExpenses)} • Cash {formatCurrency(period.cashExpenses)}
                         </div>
+                        {(period.pendingRoiTotal || 0) > 0 && (
+                            <div style={{ fontSize: '0.74rem', color: '#f59e0b', fontWeight: 700, marginTop: '0.25rem' }}>
+                                ROI Belum Setor: {formatCurrency(period.pendingRoiTotal)} ({period.pendingRoiCount} item)
+                            </div>
+                        )}
                     </div>
 
                     <div style={cardStyle}>
@@ -1088,6 +1468,8 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                     {pagedExpenses.map(item => {
                                         const isBank = item.source === 'bank';
                                         const catColor = CATEGORY_COLORS[item.category] || '#8b5cf6';
+                                        const isRoi = item.category === 'Biaya ROI Mesin' || Boolean(item.roi_details);
+                                        const isPendingSetor = item.setor_status === 'belum';
                                         return (
                                             <tr key={item.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                                                 <td style={{ padding: '0.75rem', whiteSpace: 'nowrap', fontSize: '0.86rem' }}>
@@ -1109,7 +1491,52 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                                     </span>
                                                 </td>
                                                 <td style={{ padding: '0.75rem', fontSize: '0.86rem', color: 'var(--text-primary)' }}>
-                                                    {item.description || <span style={{ color: 'var(--text-muted)' }}>-</span>}
+                                                    <div>{item.description || <span style={{ color: 'var(--text-muted)' }}>-</span>}</div>
+                                                    {isRoi && (
+                                                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', marginTop: '0.35rem' }}>
+                                                            <span style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '0.22rem',
+                                                                padding: '0.16rem 0.5rem',
+                                                                borderRadius: '99px',
+                                                                fontSize: '0.72rem',
+                                                                fontWeight: 700,
+                                                                background: isPendingSetor ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.16)',
+                                                                color: isPendingSetor ? '#f59e0b' : '#10b981',
+                                                                border: isPendingSetor ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid rgba(16, 185, 129, 0.3)',
+                                                            }}>
+                                                                <span className="material-icons-round" style={{ fontSize: '0.8rem' }}>
+                                                                    {isPendingSetor ? 'schedule' : 'check_circle'}
+                                                                </span>
+                                                                {isPendingSetor ? 'Belum Setor' : 'Sudah Setor'}
+                                                            </span>
+                                                            {isSuperadmin && isPendingSetor && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={saving}
+                                                                    onClick={() => handleMarkSetor(item)}
+                                                                    style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '0.2rem',
+                                                                        padding: '0.16rem 0.55rem',
+                                                                        borderRadius: '6px',
+                                                                        border: '1px solid rgba(16, 185, 129, 0.4)',
+                                                                        background: 'rgba(16, 185, 129, 0.12)',
+                                                                        color: '#10b981',
+                                                                        fontSize: '0.72rem',
+                                                                        fontWeight: 700,
+                                                                        cursor: 'pointer',
+                                                                    }}
+                                                                    title="Tandai sudah ditransfer ke investor (memotong saldo Bank/Cash)"
+                                                                >
+                                                                    <span className="material-icons-round" style={{ fontSize: '0.82rem' }}>done_all</span>
+                                                                    Tandai Sudah Setor
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td style={{ padding: '0.75rem', textAlign: 'center' }}>
                                                     <span style={{
@@ -1129,8 +1556,11 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                                         {isBank ? 'Bank' : 'Cash'}
                                                     </span>
                                                 </td>
-                                                <td style={{ padding: '0.75rem', textAlign: 'right', fontWeight: 700, color: '#f87171', whiteSpace: 'nowrap' }}>
-                                                    - {formatCurrency(item.amount)}
+                                                <td style={{ padding: '0.75rem', textAlign: 'right', fontWeight: 700, color: isPendingSetor ? '#f59e0b' : '#f87171', whiteSpace: 'nowrap' }}>
+                                                    <div>{isPendingSetor ? formatCurrency(item.amount) : `- ${formatCurrency(item.amount)}`}</div>
+                                                    {isPendingSetor && (
+                                                        <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)' }}>Belum dipotong</div>
+                                                    )}
                                                 </td>
                                                 <td style={{ padding: '0.75rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
                                                     {isSuperadmin ? (
@@ -1308,10 +1738,45 @@ export default function ExpensesPage({ isSuperadmin = false }) {
             {/* ══════════════════════════════════════════════════════════════════
                 MODAL 1: TAMBAH / EDIT BIAYA
                ══════════════════════════════════════════════════════════════════ */}
-            {expenseModal && (
+            {expenseModal && (() => {
+                const isRoiMode = expenseModal.form.category === 'Biaya ROI Mesin';
+                const allGarments = data?.roiConfig?.garmentTypes || [];
+                const activeGarments = allGarments.filter(g => g.is_active === 1);
+                const selectedGarmentObj = allGarments.find(g => String(g.id) === String(expenseModal.form.roi_garment_id));
+                const effectiveGarmentId = selectedGarmentObj
+                    ? String(selectedGarmentObj.id)
+                    : (activeGarments[0] ? String(activeGarments[0].id) : '');
+                const useSnapshot = expenseModal.mode === 'edit'
+                    && expenseModal.form.roi_use_snapshot
+                    && Array.isArray(expenseModal.form.roi_snapshot_items)
+                    && expenseModal.form.roi_snapshot_items.length > 0;
+
+                const roiCalc = isRoiMode
+                    ? computeDynamicRoiBreakdown(data?.roiConfig, effectiveGarmentId, expenseModal.form.roi_qty, {
+                        investorFilter: expenseModal.mode === 'edit' ? expenseModal.form.roi_investor : '',
+                        snapshotItems: useSnapshot ? expenseModal.form.roi_snapshot_items : null,
+                        snapshotGarmentName: expenseModal.form.roi_snapshot_garment,
+                    })
+                    : null;
+
+                const isEditSingleInvestor = expenseModal.mode === 'edit' && Boolean(expenseModal.form.roi_investor);
+                const allInvestorsList = Array.from(new Set((data?.roiConfig?.machines || []).map(m => m.investor_name).filter(Boolean)));
+                const footerInvestorsLabel = isEditSingleInvestor
+                    ? `(${expenseModal.form.roi_investor})`
+                    : (roiCalc?.groups?.length > 0 ? `(${roiCalc.groups.map(g => g.investor).join(' + ')})` : '');
+
+                return (
                 <div style={modalOverlayStyle} onClick={() => !saving && setExpenseModal(null)}>
-                    <div style={modalBoxStyle} onClick={(e) => e.stopPropagation()}>
-                        <div style={{ padding: '1.15rem 1.35rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                        style={{
+                            ...modalBoxStyle,
+                            maxWidth: isRoiMode ? '580px' : '480px',
+                            maxHeight: '90vh',
+                            overflowY: 'auto',
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div style={{ padding: '1.15rem 1.35rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: 'var(--bg-secondary)', zIndex: 2 }}>
                             <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
                                 {expenseModal.mode === 'edit' ? 'Edit Biaya' : 'Tambah Biaya Baru'}
                             </h3>
@@ -1337,7 +1802,17 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                 <select
                                     required
                                     value={expenseModal.form.category}
-                                    onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, category: e.target.value } }))}
+                                    onChange={(e) => {
+                                        const nextCat = e.target.value;
+                                        setExpenseModal(m => ({
+                                            ...m,
+                                            form: {
+                                                ...m.form,
+                                                category: nextCat,
+                                                roi_garment_id: m.form.roi_garment_id || (activeGarments[0] ? String(activeGarments[0].id) : ''),
+                                            },
+                                        }));
+                                    }}
                                     style={inputStyle}
                                 >
                                     {EXPENSE_CATEGORIES.map(c => (
@@ -1345,6 +1820,274 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                     ))}
                                 </select>
                             </div>
+
+                            {isRoiMode && roiCalc && (
+                                <div style={{
+                                    padding: '1rem',
+                                    borderRadius: '12px',
+                                    background: 'rgba(99, 102, 241, 0.08)',
+                                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '0.85rem',
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700, fontSize: '0.86rem', color: '#818cf8' }}>
+                                            <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>precision_manufacturing</span>
+                                            Kalkulator ROI Mesin
+                                        </span>
+
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                            {expenseModal.mode === 'edit' && allInvestorsList.length > 0 && (
+                                                <select
+                                                    value={expenseModal.form.roi_investor}
+                                                    onChange={(e) => setExpenseModal(m => ({
+                                                        ...m,
+                                                        form: { ...m.form, roi_investor: e.target.value, roi_use_snapshot: false },
+                                                    }))}
+                                                    style={{ ...inputStyle, width: 'auto', padding: '0.3rem 0.6rem', fontSize: '0.78rem', fontWeight: 700 }}
+                                                >
+                                                    {allInvestorsList.map(inv => (
+                                                        <option key={inv} value={inv}>Investor: {inv}</option>
+                                                    ))}
+                                                    {expenseModal.form.roi_investor && !allInvestorsList.includes(expenseModal.form.roi_investor) && (
+                                                        <option value={expenseModal.form.roi_investor}>Investor: {expenseModal.form.roi_investor}</option>
+                                                    )}
+                                                </select>
+                                            )}
+
+                                            {isSuperadmin && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setRoiConfigModalOpen(true)}
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '0.25rem',
+                                                        padding: '0.28rem 0.6rem',
+                                                        borderRadius: '7px',
+                                                        border: '1px solid rgba(99, 102, 241, 0.45)',
+                                                        background: 'var(--bg-secondary)',
+                                                        color: '#818cf8',
+                                                        fontSize: '0.74rem',
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    <span className="material-icons-round" style={{ fontSize: '0.92rem' }}>tune</span>
+                                                    Atur Mesin & Tarif
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {useSnapshot && (
+                                        <div style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: '0.5rem',
+                                            flexWrap: 'wrap',
+                                            padding: '0.45rem 0.7rem',
+                                            borderRadius: '8px',
+                                            background: 'rgba(245, 158, 11, 0.12)',
+                                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                                            fontSize: '0.74rem',
+                                            color: '#f59e0b',
+                                            fontWeight: 600,
+                                        }}>
+                                            <span>Menggunakan tarif historis saat input</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, roi_use_snapshot: false } }))}
+                                                style={{
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    color: '#818cf8',
+                                                    fontWeight: 700,
+                                                    fontSize: '0.74rem',
+                                                    textDecoration: 'underline',
+                                                    cursor: 'pointer',
+                                                    padding: 0,
+                                                }}
+                                            >
+                                                Gunakan tarif terbaru
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    <div>
+                                        <label style={labelStyle}>Jenis Jahitan *</label>
+                                        <select
+                                            value={effectiveGarmentId}
+                                            onChange={(e) => setExpenseModal(m => ({
+                                                ...m,
+                                                form: {
+                                                    ...m.form,
+                                                    roi_garment_id: e.target.value,
+                                                    roi_use_snapshot: false,
+                                                },
+                                            }))}
+                                            style={inputStyle}
+                                        >
+                                            {activeGarments.map(g => (
+                                                <option key={g.id} value={String(g.id)}>{g.name}</option>
+                                            ))}
+                                            {selectedGarmentObj && selectedGarmentObj.is_active === 0 && (
+                                                <option value={String(selectedGarmentObj.id)}>
+                                                    {selectedGarmentObj.name} (Nonaktif)
+                                                </option>
+                                            )}
+                                        </select>
+                                    </div>
+
+                                    {roiCalc.groups.length === 0 ? (
+                                        <div style={{
+                                            padding: '0.85rem',
+                                            borderRadius: '10px',
+                                            background: 'var(--bg-secondary)',
+                                            border: '1px dashed var(--border-hover)',
+                                            textAlign: 'center',
+                                            fontSize: '0.8rem',
+                                            color: 'var(--text-secondary)',
+                                        }}>
+                                            Belum ada mesin dengan tarif lebih dari Rp 0 untuk jenis jahitan ini.
+                                            {isSuperadmin && (
+                                                <div style={{ marginTop: '0.45rem' }}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setRoiConfigModalOpen(true)}
+                                                        style={{
+                                                            padding: '0.35rem 0.75rem',
+                                                            borderRadius: '7px',
+                                                            border: '1px solid #6366f1',
+                                                            background: 'rgba(99,102,241,0.14)',
+                                                            color: '#818cf8',
+                                                            fontWeight: 700,
+                                                            fontSize: '0.76rem',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        Atur Tarif ROI
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : roiCalc.groups.map(grp => (
+                                        <div key={grp.investor} style={{
+                                            padding: '0.75rem 0.85rem',
+                                            borderRadius: '10px',
+                                            background: 'var(--bg-secondary)',
+                                            border: '1px solid var(--border-color)',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: '0.55rem',
+                                        }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: grp.color }}>
+                                                    Transfer ke: {grp.investor} ({grp.items.length} Mesin)
+                                                </span>
+                                                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                                                    {formatCurrency(grp.total)}
+                                                </span>
+                                            </div>
+
+                                            {grp.items.map(mc => {
+                                                const mKey = String(mc.machine_id);
+                                                return (
+                                                    <div key={mKey} style={{ display: 'grid', gridTemplateColumns: '1fr 95px 1fr', alignItems: 'center', gap: '0.5rem' }}>
+                                                        <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 600 }}>
+                                                            {mc.machine_name}
+                                                            <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                                                                {formatCurrency(mc.rate)} / pcs
+                                                            </span>
+                                                        </span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            placeholder="Qty"
+                                                            value={expenseModal.form.roi_qty[mKey] ?? ''}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setExpenseModal(m => ({
+                                                                    ...m,
+                                                                    form: { ...m.form, roi_qty: { ...m.form.roi_qty, [mKey]: val } },
+                                                                }));
+                                                            }}
+                                                            style={{ ...inputStyle, padding: '0.4rem 0.55rem', fontSize: '0.84rem', textAlign: 'right' }}
+                                                        />
+                                                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: mc.subtotal > 0 ? '#10b981' : 'var(--text-muted)', textAlign: 'right' }}>
+                                                            = {formatCurrency(mc.subtotal)}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ))}
+
+                                    {/* Ringkasan Total Setor */}
+                                    <div style={{
+                                        padding: '0.65rem 0.85rem',
+                                        borderRadius: '8px',
+                                        background: 'var(--bg-primary)',
+                                        border: '1px solid var(--border-color)',
+                                    }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 800, fontSize: '0.92rem' }}>
+                                            <span>Total Setor {footerInvestorsLabel}:</span>
+                                            <span style={{ color: '#818cf8' }}>
+                                                {formatCurrency(roiCalc.grandTotal)}
+                                            </span>
+                                        </div>
+                                        {expenseModal.mode === 'add' && (
+                                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                                                Akan tersimpan terpisah per investor yang nominalnya lebih dari Rp 0.
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Status Setor */}
+                                    <div>
+                                        <label style={labelStyle}>Status Setor ke Investor *</label>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                                            {[
+                                                { value: 'belum', label: 'Belum Setor', icon: 'schedule', color: '#f59e0b' },
+                                                { value: 'sudah', label: 'Sudah Setor', icon: 'check_circle', color: '#10b981' },
+                                            ].map(opt => {
+                                                const active = expenseModal.form.setor_status === opt.value;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        key={opt.value}
+                                                        onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, setor_status: opt.value } }))}
+                                                        style={{
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            gap: '0.35rem',
+                                                            padding: '0.55rem',
+                                                            borderRadius: '8px',
+                                                            border: active ? `2px solid ${opt.color}` : '1px solid var(--border-hover)',
+                                                            background: active ? `${opt.color}1a` : 'var(--bg-primary)',
+                                                            color: active ? opt.color : 'var(--text-secondary)',
+                                                            fontWeight: 700,
+                                                            fontSize: '0.84rem',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>{opt.icon}</span>
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
+                                            {expenseModal.form.setor_status === 'belum'
+                                                ? 'Belum memotong saldo Bank/Cash hingga status diubah menjadi Sudah Setor.'
+                                                : 'Langsung memotong saldo Bank atau Cash pada Card Laba Bersih.'}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
 
                             <div>
                                 <label style={labelStyle}>Dibayar Dari *</label>
@@ -1381,29 +2124,31 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                 </div>
                             </div>
 
-                            <div>
-                                <label style={labelStyle}>Nominal (Rp) *</label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    required
-                                    placeholder="Contoh: 200000"
-                                    value={expenseModal.form.amount}
-                                    onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, amount: e.target.value } }))}
-                                    style={inputStyle}
-                                />
-                                {Number(expenseModal.form.amount) > 0 && (
-                                    <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-                                        Preview: <strong>{formatCurrency(expenseModal.form.amount)}</strong>
-                                    </div>
-                                )}
-                            </div>
+                            {!isRoiMode && (
+                                <div>
+                                    <label style={labelStyle}>Nominal (Rp) *</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        required
+                                        placeholder="Contoh: 200000"
+                                        value={expenseModal.form.amount}
+                                        onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, amount: e.target.value } }))}
+                                        style={inputStyle}
+                                    />
+                                    {Number(expenseModal.form.amount) > 0 && (
+                                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                                            Preview: <strong>{formatCurrency(expenseModal.form.amount)}</strong>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             <div>
-                                <label style={labelStyle}>Keterangan / Catatan</label>
+                                <label style={labelStyle}>{isRoiMode ? 'Catatan Tambahan (Opsional)' : 'Keterangan / Catatan'}</label>
                                 <input
                                     type="text"
-                                    placeholder="Contoh: Makan siang tim produksi"
+                                    placeholder={isRoiMode ? 'Contoh: Orderan tim SMKN 2 Klaten' : 'Contoh: Makan siang tim produksi'}
                                     value={expenseModal.form.description}
                                     onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, description: e.target.value } }))}
                                     style={inputStyle}
@@ -1423,13 +2168,14 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                     disabled={saving}
                                     style={{ padding: '0.55rem 1.2rem', borderRadius: '8px', border: 'none', background: 'var(--gradient-primary)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
                                 >
-                                    {saving ? 'Menyimpan...' : 'Simpan Biaya'}
+                                    {saving ? 'Menyimpan...' : (isRoiMode && expenseModal.mode === 'add' ? 'Simpan Biaya ROI' : 'Simpan Biaya')}
                                 </button>
                             </div>
                         </form>
                     </div>
                 </div>
-            )}
+                );
+            })()}
 
             {/* ══════════════════════════════════════════════════════════════════
                 MODAL 2: EDIT SALDO AWAL (STARTING POINT)
@@ -1934,6 +2680,17 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                     </div>
                 </div>
             )}
+
+            {/* ══════════════════════════════════════════════════════════════════
+                MODAL 7: ATUR MESIN, INVESTOR & TARIF ROI
+               ══════════════════════════════════════════════════════════════════ */}
+            <RoiConfigModal
+                isOpen={roiConfigModalOpen}
+                onClose={() => setRoiConfigModalOpen(false)}
+                roiConfig={data?.roiConfig}
+                onConfigUpdated={(newCfg) => setData(prev => (prev ? { ...prev, roiConfig: newCfg } : prev))}
+                showToast={showToast}
+            />
         </div>
     );
 }
