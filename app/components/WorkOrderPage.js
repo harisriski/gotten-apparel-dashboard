@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useDialog } from './DialogProvider';
 import WorkOrderPrintModal from './WorkOrderPrintModal';
 import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
+import ExportDropdown, { downloadExcelFromUrl, fetchExportJson } from './ExportDropdown';
+import { downloadWorkOrdersPDF } from '@/lib/exportPdf';
 
 const MONTH_NAMES = [
     { value: '01', label: 'Januari' },
@@ -19,9 +22,11 @@ const MONTH_NAMES = [
     { value: '12', label: 'Desember' },
 ];
 
-export default function WorkOrderPage({ onAdd, onEdit, onView }) {
+export default function WorkOrderPage({ onAdd, onEdit, onView, isSuperadmin = false }) {
+    const { alertDialog } = useDialog();
     const [workOrders, setWorkOrders] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [exporting, setExporting] = useState(false);
     const [search, setSearch] = useState('');
     const [selectedYear, setSelectedYear] = useState('');
     const [selectedMonth, setSelectedMonth] = useState('');
@@ -92,6 +97,34 @@ export default function WorkOrderPage({ onAdd, onEdit, onView }) {
         setSelectedDay('');
     }
 
+    async function handleExport(format) {
+        if (!isSuperadmin || exporting) return;
+        setExporting(true);
+        try {
+            const params = new URLSearchParams({ format });
+            if (selectedYear) params.set('year', selectedYear);
+            if (selectedMonth) params.set('month', selectedMonth);
+            if (selectedDay) params.set('day', selectedDay);
+            if (search) params.set('search', search);
+            const url = `/api/export/work-orders?${params.toString()}`;
+
+            if (format === 'xlsx') {
+                await downloadExcelFromUrl(url, 'Rekap_Work_Order_Gotten.xlsx');
+            } else {
+                const payload = await fetchExportJson(url);
+                await downloadWorkOrdersPDF(payload);
+            }
+        } catch (err) {
+            await alertDialog({
+                title: 'Export Gagal',
+                message: err?.message || 'Terjadi kesalahan saat menyiapkan export work order.',
+                variant: 'danger',
+            });
+        } finally {
+            setExporting(false);
+        }
+    }
+
     const hasActiveFilter = Boolean(search || selectedYear || selectedMonth || selectedDay);
 
     // Total accumulation of pcs across filtered orders
@@ -144,6 +177,28 @@ export default function WorkOrderPage({ onAdd, onEdit, onView }) {
                         Kelola lembar SPK produksi, spesifikasi kain, pola, jadwal timeline, dan cetak dokumen lapangan.
                     </p>
                 </div>
+
+                {isSuperadmin && (
+                    <ExportDropdown
+                        loading={exporting}
+                        options={[
+                            {
+                                label: 'Export Excel (.xlsx)',
+                                sublabel: 'Rekap SPK Produksi, Bahan, Qty & Status (tanpa gambar)',
+                                icon: 'table_view',
+                                iconColor: '#10b981',
+                                onClick: () => handleExport('xlsx'),
+                            },
+                            {
+                                label: 'Export PDF (.pdf)',
+                                sublabel: 'Rekap Work Order / Produksi (A4 Landscape)',
+                                icon: 'picture_as_pdf',
+                                iconColor: '#ef4444',
+                                onClick: () => handleExport('pdf'),
+                            },
+                        ]}
+                    />
+                )}
             </div>
 
             {/* Filter Bar: Search + Tahun + Bulan + Tanggal + Reset */}

@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import Chart from 'chart.js/auto';
 import { useDialog } from './DialogProvider';
 import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
+import ExportDropdown, { downloadExcelFromUrl, fetchExportJson } from './ExportDropdown';
+import { downloadFinanceTransactionsPDF, downloadFinanceProfitPDF } from '@/lib/exportPdf';
 
 function formatCurrency(num) {
     const n = Number(num) || 0;
@@ -46,9 +48,10 @@ const TYPE_FILTERS = [
 ];
 
 export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
-    const { confirmDialog } = useDialog();
+    const { confirmDialog, alertDialog } = useDialog();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [exporting, setExporting] = useState(false);
     const cashflowRef = useRef(null);
     const expenseRef = useRef(null);
     const cashflowChart = useRef(null);
@@ -230,6 +233,39 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
         } catch (err) { console.error(err); }
     }
 
+    async function handleExport(format) {
+        if (!isSuperadmin || exporting) return;
+        setExporting(true);
+        try {
+            const params = new URLSearchParams({ format });
+            if (filterYear) params.set('year', filterYear);
+            if (filterMonth) params.set('month', filterMonth);
+            if (filterDay) params.set('day', filterDay);
+            if (typeFilter) params.set('type', typeFilter);
+            if (searchQuery) params.set('search', searchQuery);
+            const url = `/api/export/finance?${params.toString()}`;
+
+            if (format === 'xlsx') {
+                await downloadExcelFromUrl(url, 'Arus_Kas_Gotten.xlsx');
+            } else {
+                const payload = await fetchExportJson(url);
+                if (isProfitTab) {
+                    await downloadFinanceProfitPDF(payload);
+                } else {
+                    await downloadFinanceTransactionsPDF(payload);
+                }
+            }
+        } catch (err) {
+            await alertDialog({
+                title: 'Export Gagal',
+                message: err?.message || 'Terjadi kesalahan saat menyiapkan laporan arus kas.',
+                variant: 'danger',
+            });
+        } finally {
+            setExporting(false);
+        }
+    }
+
     const summary = data?.summary || { totalIn: 0, totalOut: 0, balance: 0 };
     const profit = (summary.totalIn || 0) - (summary.totalOut || 0);
     const profitMargin = summary.totalIn > 0 ? ((profit / summary.totalIn) * 100).toFixed(1) : 0;
@@ -358,10 +394,33 @@ export default function FinancePage({ onAdd, onEdit, isSuperadmin = false }) {
                 </div>
 
                 {isSuperadmin && (
-                    <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
-                        <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
-                        Tambah Transaksi
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                        <ExportDropdown
+                            loading={exporting}
+                            options={[
+                                {
+                                    label: 'Export Excel (.xlsx)',
+                                    sublabel: '2 Sheet: Transaksi Arus Kas & Laba/Rugi Pesanan',
+                                    icon: 'table_view',
+                                    iconColor: '#10b981',
+                                    onClick: () => handleExport('xlsx'),
+                                },
+                                {
+                                    label: 'Export PDF (.pdf)',
+                                    sublabel: isProfitTab
+                                        ? 'Tab aktif: Laba/Rugi Pesanan (Landscape)'
+                                        : 'Tab aktif: Transaksi Arus Kas (Landscape)',
+                                    icon: 'picture_as_pdf',
+                                    iconColor: '#ef4444',
+                                    onClick: () => handleExport('pdf'),
+                                },
+                            ]}
+                        />
+                        <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
+                            <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
+                            Tambah Transaksi
+                        </button>
+                    </div>
                 )}
             </div>
 

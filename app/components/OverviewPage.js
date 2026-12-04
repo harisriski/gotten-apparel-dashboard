@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Chart from 'chart.js/auto';
+import { useDialog } from './DialogProvider';
+import ExportDropdown, { downloadExcelFromUrl, fetchExportJson } from './ExportDropdown';
+import { downloadExecutivePDF } from '@/lib/exportPdf';
 
 function formatCurrency(num) {
     return 'Rp ' + (num || 0).toLocaleString('id-ID');
@@ -45,10 +48,12 @@ const monthOptions = [
 const currentYear = new Date().getFullYear();
 const yearOptions = [{ value: '', label: 'Semua Tahun' }, ...Array.from({ length: 5 }, (_, i) => ({ value: String(currentYear - i), label: String(currentYear - i) }))];
 
-export default function OverviewPage({ onViewOrders, onOrderClick }) {
+export default function OverviewPage({ onViewOrders, onOrderClick, isSuperadmin = false }) {
+    const { alertDialog } = useDialog();
     const [data, setData] = useState(null);
     const [finData, setFinData] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [exporting, setExporting] = useState(false);
     const [availableYears, setAvailableYears] = useState([]);
     const [filterYear, setFilterYear] = useState('');
     const [filterMonth, setFilterMonth] = useState('');
@@ -76,6 +81,32 @@ export default function OverviewPage({ onViewOrders, onOrderClick }) {
     function handleResetFilters() {
         setFilterYear('');
         setFilterMonth('');
+    }
+
+    async function handleExport(format) {
+        if (!isSuperadmin || exporting) return;
+        setExporting(true);
+        try {
+            const params = new URLSearchParams({ format });
+            if (filterYear) params.set('year', filterYear);
+            if (filterMonth) params.set('month', filterMonth);
+            const url = `/api/export/executive?${params.toString()}`;
+
+            if (format === 'xlsx') {
+                await downloadExcelFromUrl(url, 'Laporan_Eksekutif_Gotten.xlsx');
+            } else {
+                const payload = await fetchExportJson(url);
+                await downloadExecutivePDF(payload);
+            }
+        } catch (err) {
+            await alertDialog({
+                title: 'Export Gagal',
+                message: err?.message || 'Terjadi kesalahan saat menyiapkan laporan eksekutif.',
+                variant: 'danger',
+            });
+        } finally {
+            setExporting(false);
+        }
     }
 
     function fetchData() {
@@ -314,20 +345,44 @@ export default function OverviewPage({ onViewOrders, onOrderClick }) {
                     )}
                 </div>
 
-                {/* Indikator Periode Aktif */}
-                <div style={{
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    color: 'var(--accent-primary)',
-                    background: 'rgba(99, 102, 241, 0.1)',
-                    padding: '0.35rem 0.75rem',
-                    borderRadius: '6px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.35rem'
-                }}>
-                    <span className="material-icons-round" style={{ fontSize: '0.95rem' }}>calendar_today</span>
-                    Periode: {filterMonth ? monthOptions.find(m => m.value === filterMonth)?.label : 'Semua Bulan'} {filterYear ? filterYear : 'Semua Tahun'}
+                {/* Indikator Periode Aktif + Export */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <div style={{
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        color: 'var(--accent-primary)',
+                        background: 'rgba(99, 102, 241, 0.1)',
+                        padding: '0.35rem 0.75rem',
+                        borderRadius: '6px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem'
+                    }}>
+                        <span className="material-icons-round" style={{ fontSize: '0.95rem' }}>calendar_today</span>
+                        Periode: {filterMonth ? monthOptions.find(m => m.value === filterMonth)?.label : 'Semua Bulan'} {filterYear ? filterYear : 'Semua Tahun'}
+                    </div>
+
+                    {isSuperadmin && (
+                        <ExportDropdown
+                            loading={exporting}
+                            options={[
+                                {
+                                    label: 'Export Excel (.xlsx)',
+                                    sublabel: 'All-in-One 5 Sheet (Ringkasan, Laba/Rugi, Arus Kas, Biaya, Pesanan)',
+                                    icon: 'table_view',
+                                    iconColor: '#10b981',
+                                    onClick: () => handleExport('xlsx'),
+                                },
+                                {
+                                    label: 'Export PDF (.pdf)',
+                                    sublabel: 'Laporan Rekap Eksekutif siap kirim WA / cetak',
+                                    icon: 'picture_as_pdf',
+                                    iconColor: '#ef4444',
+                                    onClick: () => handleExport('pdf'),
+                                },
+                            ]}
+                        />
+                    )}
                 </div>
             </div>
 

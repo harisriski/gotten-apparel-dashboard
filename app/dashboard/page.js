@@ -180,13 +180,13 @@ export default function Dashboard() {
   }
 
   const pages = {
-    overview: <OverviewPage onViewOrders={() => navigateTo('orders')} onOrderClick={handleOrderDetail} />,
+    overview: <OverviewPage onViewOrders={() => navigateTo('orders')} onOrderClick={handleOrderDetail} isSuperadmin={isSuperadmin} />,
     orders: <OrdersPage onOrderClick={handleOrderDetail} onAdd={handleOrderAdd} onEdit={handleOrderEdit} searchQuery={searchQuery} isSuperadmin={isSuperadmin} />,
     finance: <FinancePage onAdd={handleFinanceAdd} onEdit={handleFinanceEdit} isSuperadmin={isSuperadmin} />,
     expenses: <ExpensesPage isSuperadmin={isSuperadmin} />,
     customers: <CustomersPage onAdd={handleCustomerAdd} onEdit={handleCustomerEdit} onDetail={handleCustomerDetail} isSuperadmin={isSuperadmin} />,
     inventory: <InventoryPage onAddRaw={handleInventoryAddRaw} onEditRaw={handleInventoryEditRaw} onAddStock={handleInventoryAddStock} onEditStock={handleInventoryEditStock} isSuperadmin={isSuperadmin} />,
-    production: <WorkOrderPage onEdit={handleProductionEdit} />,
+    production: <WorkOrderPage onEdit={handleProductionEdit} isSuperadmin={isSuperadmin} />,
     trash: <TrashPage isSuperadmin={isSuperadmin} />,
   };
 

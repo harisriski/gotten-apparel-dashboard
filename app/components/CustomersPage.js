@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useDialog } from './DialogProvider';
 import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
+import ExportDropdown, { downloadExcelFromUrl, fetchExportJson } from './ExportDropdown';
+import { downloadCustomersPDF } from '@/lib/exportPdf';
 
 function formatCurrency(num) {
     if (!num && num !== 0) return 'Rp 0';
@@ -45,7 +48,9 @@ const monthOptions = [
 ];
 
 export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = false }) {
+    const { alertDialog } = useDialog();
     const [customers, setCustomers] = useState([]);
+    const [exporting, setExporting] = useState(false);
     const [summary, setSummary] = useState({
         totalCustomers: 0,
         totalRevenue: 0,
@@ -126,6 +131,34 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
         setSortBy('spent');
     }
 
+    async function handleExport(format) {
+        if (!isSuperadmin || exporting) return;
+        setExporting(true);
+        try {
+            const params = new URLSearchParams({ format });
+            if (filterYear) params.set('year', filterYear);
+            if (filterMonth) params.set('month', filterMonth);
+            if (search) params.set('search', search);
+            if (sortBy) params.set('sort', sortBy);
+            const url = `/api/export/customers?${params.toString()}`;
+
+            if (format === 'xlsx') {
+                await downloadExcelFromUrl(url, 'Database_Pelanggan_Gotten.xlsx');
+            } else {
+                const payload = await fetchExportJson(url);
+                await downloadCustomersPDF(payload);
+            }
+        } catch (err) {
+            await alertDialog({
+                title: 'Export Gagal',
+                message: err?.message || 'Terjadi kesalahan saat menyiapkan export pelanggan.',
+                variant: 'danger',
+            });
+        } finally {
+            setExporting(false);
+        }
+    }
+
     function getInitials(name) {
         if (!name) return '??';
         const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -178,6 +211,28 @@ export default function CustomersPage({ onAdd, onEdit, onDetail, isSuperadmin = 
                         Data pelanggan otomatis terhimpun dari pesanan. Pantau pelanggan dengan order terbanyak, omzet belanja tertinggi, dan riwayat pesanan.
                     </p>
                 </div>
+
+                {isSuperadmin && (
+                    <ExportDropdown
+                        loading={exporting}
+                        options={[
+                            {
+                                label: 'Export Excel (.xlsx)',
+                                sublabel: 'Database Pelanggan, Kontak WA & Peringkat Loyalitas',
+                                icon: 'table_view',
+                                iconColor: '#10b981',
+                                onClick: () => handleExport('xlsx'),
+                            },
+                            {
+                                label: 'Export PDF (.pdf)',
+                                sublabel: 'Database & Peringkat Pelanggan (A4 Landscape)',
+                                icon: 'picture_as_pdf',
+                                iconColor: '#ef4444',
+                                onClick: () => handleExport('pdf'),
+                            },
+                        ]}
+                    />
+                )}
             </div>
 
             {/* ── FILTER & SORT BAR (SERAGAM 38PX) ── */}

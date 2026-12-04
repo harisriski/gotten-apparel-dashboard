@@ -4,6 +4,8 @@ import { useEffect, useState, useMemo } from 'react';
 import { getOrderPaymentStatus, formatCurrency } from '@/lib/paymentStatus';
 import { useDialog } from './DialogProvider';
 import { paginateList, ListPaginationTop, ListPaginationBottom } from './ListPagination';
+import ExportDropdown, { downloadExcelFromUrl, fetchExportJson } from './ExportDropdown';
+import { downloadOrdersPDF } from '@/lib/exportPdf';
 
 function formatDate(dateStr) {
     if (!dateStr) return '-';
@@ -36,6 +38,7 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
     const [localSearch, setLocalSearch] = useState('');
     const [pageSize, setPageSize] = useState('25');
     const [currentPage, setCurrentPage] = useState(1);
+    const [exporting, setExporting] = useState(false);
 
     const currentYear = new Date().getFullYear();
     const [availableYears, setAvailableYears] = useState([String(currentYear)]);
@@ -87,6 +90,35 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
         setFilterYear('');
         setFilterMonth('');
         setFilterPayment('');
+    }
+
+    async function handleExport(format) {
+        if (!isSuperadmin || exporting) return;
+        setExporting(true);
+        try {
+            const params = new URLSearchParams({ format });
+            if (filterYear) params.set('year', filterYear);
+            if (filterMonth) params.set('month', filterMonth);
+            if (filter && filter !== 'all') params.set('status', filter);
+            if (filterPayment) params.set('payment', filterPayment);
+            if (effectiveSearch) params.set('search', effectiveSearch);
+            const url = `/api/export/orders?${params.toString()}`;
+
+            if (format === 'xlsx') {
+                await downloadExcelFromUrl(url, 'Daftar_Pesanan_Gotten.xlsx');
+            } else {
+                const payload = await fetchExportJson(url);
+                await downloadOrdersPDF(payload);
+            }
+        } catch (err) {
+            await alertDialog({
+                title: 'Export Gagal',
+                message: err?.message || 'Terjadi kesalahan saat menyiapkan export pesanan.',
+                variant: 'danger',
+            });
+        } finally {
+            setExporting(false);
+        }
     }
 
     const hasActiveFilter = Boolean((filter && filter !== 'all') || localSearch || filterYear || filterMonth || filterPayment);
@@ -202,10 +234,31 @@ export default function OrdersPage({ onOrderClick, onAdd, onEdit, searchQuery, i
                 </div>
 
                 {isSuperadmin && (
-                    <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
-                        <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
-                        Pesanan Baru
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                        <ExportDropdown
+                            loading={exporting}
+                            options={[
+                                {
+                                    label: 'Export Excel (.xlsx)',
+                                    sublabel: 'Semua pesanan sesuai filter + kolom piutang lengkap',
+                                    icon: 'table_view',
+                                    iconColor: '#10b981',
+                                    onClick: () => handleExport('xlsx'),
+                                },
+                                {
+                                    label: 'Export PDF (.pdf)',
+                                    sublabel: 'Daftar Pesanan & Piutang (A4 Landscape)',
+                                    icon: 'picture_as_pdf',
+                                    iconColor: '#ef4444',
+                                    onClick: () => handleExport('pdf'),
+                                },
+                            ]}
+                        />
+                        <button className="btn-add" onClick={onAdd} style={{ padding: '0.55rem 1.15rem' }}>
+                            <span className="material-icons-round" style={{ fontSize: '1.15rem' }}>add</span>
+                            Pesanan Baru
+                        </button>
+                    </div>
                 )}
             </div>
 
