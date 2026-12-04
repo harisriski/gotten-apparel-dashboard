@@ -89,8 +89,18 @@ export async function GET(request) {
         const transferBank = transferTotals.bank_transfer || 0;
         const transferCash = transferTotals.cash_transfer || 0;
 
-        const bankBalance = startingBank + allocatedBank + transferBank - expenseBankSinceStart;
-        const cashBalance = startingCash + allocatedCash + transferCash - expenseCashSinceStart;
+        const bazaarTotals = db.prepare(`
+            SELECT
+                COALESCE(SUM(bank_delta), 0) as bank_bazaar,
+                COALESCE(SUM(cash_delta), 0) as cash_bazaar
+            FROM expense_transfers
+            WHERE type = 'bazaar_income' AND date >= ?
+        `).get(startingDate);
+        const bazaarBank = bazaarTotals.bank_bazaar || 0;
+        const bazaarCash = bazaarTotals.cash_bazaar || 0;
+
+        const bankBalance = startingBank + allocatedBank + transferBank + bazaarBank - expenseBankSinceStart;
+        const cashBalance = startingCash + allocatedCash + transferCash + bazaarCash - expenseCashSinceStart;
         const unallocatedProfit = grossProfitSinceStart - (allocatedBank + allocatedCash);
         const totalNetProfitBalance = bankBalance + cashBalance + unallocatedProfit;
 

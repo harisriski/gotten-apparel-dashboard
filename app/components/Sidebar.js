@@ -36,6 +36,12 @@ export default function Sidebar({ activePage, onPageChange, isOpen, onClose, cur
             items: [
                 { page: 'trash', icon: 'auto_delete', label: 'Tempat Sampah' },
             ]
+        },
+        {
+            label: 'Bazaar & Event',
+            items: [
+                { page: 'bazaar', icon: 'storefront', label: 'Bazaar & Event' },
+            ]
         }
     ];
 

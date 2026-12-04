@@ -17,6 +17,7 @@ import CustomerFormPage from '../components/CustomerFormPage';
 import InventoryFormPage from '../components/InventoryFormPage';
 import WorkOrderFormPage from '../components/WorkOrderFormPage';
 import TrashPage from '../components/TrashPage';
+import BazaarPage from '../components/BazaarPage';
 import { DialogProvider } from '../components/DialogProvider';
 
 export default function Dashboard() {
@@ -188,6 +189,7 @@ export default function Dashboard() {
     inventory: <InventoryPage onAddRaw={handleInventoryAddRaw} onEditRaw={handleInventoryEditRaw} onAddStock={handleInventoryAddStock} onEditStock={handleInventoryEditStock} isSuperadmin={isSuperadmin} />,
     production: <WorkOrderPage onEdit={handleProductionEdit} isSuperadmin={isSuperadmin} />,
     trash: <TrashPage isSuperadmin={isSuperadmin} />,
+    bazaar: <BazaarPage isSuperadmin={isSuperadmin} />,
   };
 
   return (

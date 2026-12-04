@@ -1716,10 +1716,22 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                                         borderRadius: '6px',
                                                         fontSize: '0.74rem',
                                                         fontWeight: 700,
-                                                        background: tr.type === 'allocation' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                                                        color: tr.type === 'allocation' ? '#f59e0b' : '#3b82f6',
+                                                        background: tr.type === 'allocation'
+                                                            ? 'rgba(245, 158, 11, 0.15)'
+                                                            : tr.type === 'bazaar_income'
+                                                                ? 'rgba(16, 185, 129, 0.15)'
+                                                                : 'rgba(59, 130, 246, 0.15)',
+                                                        color: tr.type === 'allocation'
+                                                            ? '#f59e0b'
+                                                            : tr.type === 'bazaar_income'
+                                                                ? '#10b981'
+                                                                : '#3b82f6',
                                                     }}>
-                                                        {tr.type === 'allocation' ? 'Alokasi Laba' : 'Pindah Dana'}
+                                                        {tr.type === 'allocation'
+                                                            ? 'Alokasi Laba'
+                                                            : tr.type === 'bazaar_income'
+                                                                ? 'Bazaar / Event'
+                                                                : 'Pindah Dana'}
                                                     </span>
                                                 </td>
                                                 <td style={{ padding: '0.6rem 0.55rem', color: 'var(--text-secondary)' }}>{tr.note || '-'}</td>
@@ -1730,7 +1742,22 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                                                     {tr.cash_delta > 0 ? `+${formatCurrency(tr.cash_delta)}` : formatCurrency(tr.cash_delta)}
                                                 </td>
                                                 <td style={{ padding: '0.6rem 0.55rem', textAlign: 'center' }}>
-                                                    {isSuperadmin ? (
+                                                    {tr.type === 'bazaar_income' ? (
+                                                        <span
+                                                            title="Kelola, ubah, atau batalkan melalui menu Bazaar & Event"
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '0.2rem',
+                                                                fontSize: '0.72rem',
+                                                                color: 'var(--text-muted)',
+                                                                fontWeight: 600,
+                                                            }}
+                                                        >
+                                                            <span className="material-icons-round" style={{ fontSize: '0.9rem' }}>lock</span>
+                                                            Terkunci
+                                                        </span>
+                                                    ) : isSuperadmin ? (
                                                         <button
                                                             onClick={() => setDeleteTransferTarget(tr)}
                                                             style={{
@@ -1790,414 +1817,414 @@ export default function ExpensesPage({ isSuperadmin = false }) {
                     : (roiCalc?.groups?.length > 0 ? `(${roiCalc.groups.map(g => g.investor).join(' + ')})` : '');
 
                 return (
-                <div style={modalOverlayStyle} onClick={() => !saving && setExpenseModal(null)}>
-                    <div
-                        style={{
-                            ...modalBoxStyle,
-                            maxWidth: isRoiMode ? '580px' : '480px',
-                            maxHeight: '90vh',
-                            overflowY: 'auto',
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div style={{ padding: '1.15rem 1.35rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: 'var(--bg-secondary)', zIndex: 2 }}>
-                            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
-                                {expenseModal.mode === 'edit' ? 'Edit Biaya' : 'Tambah Biaya Baru'}
-                            </h3>
-                            <button onClick={() => setExpenseModal(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-                                <span className="material-icons-round">close</span>
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSaveExpense} style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
-                            <div>
-                                <label style={labelStyle}>Tanggal *</label>
-                                <input
-                                    type="date"
-                                    required
-                                    value={expenseModal.form.date}
-                                    onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, date: e.target.value } }))}
-                                    style={inputStyle}
-                                />
+                    <div style={modalOverlayStyle} onClick={() => !saving && setExpenseModal(null)}>
+                        <div
+                            style={{
+                                ...modalBoxStyle,
+                                maxWidth: isRoiMode ? '580px' : '480px',
+                                maxHeight: '90vh',
+                                overflowY: 'auto',
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div style={{ padding: '1.15rem 1.35rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: 'var(--bg-secondary)', zIndex: 2 }}>
+                                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
+                                    {expenseModal.mode === 'edit' ? 'Edit Biaya' : 'Tambah Biaya Baru'}
+                                </h3>
+                                <button onClick={() => setExpenseModal(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                                    <span className="material-icons-round">close</span>
+                                </button>
                             </div>
 
-                            <div>
-                                <label style={labelStyle}>Kategori Biaya *</label>
-                                <select
-                                    required
-                                    value={expenseModal.form.category}
-                                    onChange={(e) => {
-                                        const nextCat = e.target.value;
-                                        setExpenseModal(m => ({
-                                            ...m,
-                                            form: {
-                                                ...m.form,
-                                                category: nextCat,
-                                                roi_garment_id: m.form.roi_garment_id || (activeGarments[0] ? String(activeGarments[0].id) : ''),
-                                            },
-                                        }));
-                                    }}
-                                    style={inputStyle}
-                                >
-                                    {EXPENSE_CATEGORIES.map(c => (
-                                        <option key={c} value={c}>{c}</option>
-                                    ))}
-                                </select>
-                            </div>
+                            <form onSubmit={handleSaveExpense} style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+                                <div>
+                                    <label style={labelStyle}>Tanggal *</label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={expenseModal.form.date}
+                                        onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, date: e.target.value } }))}
+                                        style={inputStyle}
+                                    />
+                                </div>
 
-                            {isRoiMode && roiCalc && (
-                                <div style={{
-                                    padding: '1rem',
-                                    borderRadius: '12px',
-                                    background: 'rgba(99, 102, 241, 0.08)',
-                                    border: '1px solid rgba(99, 102, 241, 0.3)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: '0.85rem',
-                                }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700, fontSize: '0.86rem', color: '#818cf8' }}>
-                                            <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>precision_manufacturing</span>
-                                            Kalkulator ROI Mesin
-                                        </span>
-
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                                            {expenseModal.mode === 'edit' && allInvestorsList.length > 0 && (
-                                                <select
-                                                    value={expenseModal.form.roi_investor}
-                                                    onChange={(e) => setExpenseModal(m => ({
-                                                        ...m,
-                                                        form: { ...m.form, roi_investor: e.target.value, roi_use_snapshot: false },
-                                                    }))}
-                                                    style={{ ...inputStyle, width: 'auto', padding: '0.3rem 0.6rem', fontSize: '0.78rem', fontWeight: 700 }}
-                                                >
-                                                    {allInvestorsList.map(inv => (
-                                                        <option key={inv} value={inv}>Investor: {inv}</option>
-                                                    ))}
-                                                    {expenseModal.form.roi_investor && !allInvestorsList.includes(expenseModal.form.roi_investor) && (
-                                                        <option value={expenseModal.form.roi_investor}>Investor: {expenseModal.form.roi_investor}</option>
-                                                    )}
-                                                </select>
-                                            )}
-
-                                            {isSuperadmin && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setRoiConfigModalOpen(true)}
-                                                    style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '0.25rem',
-                                                        padding: '0.28rem 0.6rem',
-                                                        borderRadius: '7px',
-                                                        border: '1px solid rgba(99, 102, 241, 0.45)',
-                                                        background: 'var(--bg-secondary)',
-                                                        color: '#818cf8',
-                                                        fontSize: '0.74rem',
-                                                        fontWeight: 700,
-                                                        cursor: 'pointer',
-                                                    }}
-                                                >
-                                                    <span className="material-icons-round" style={{ fontSize: '0.92rem' }}>tune</span>
-                                                    Atur Mesin & Tarif
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {useSnapshot && (
-                                        <div style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: '0.5rem',
-                                            flexWrap: 'wrap',
-                                            padding: '0.45rem 0.7rem',
-                                            borderRadius: '8px',
-                                            background: 'rgba(245, 158, 11, 0.12)',
-                                            border: '1px solid rgba(245, 158, 11, 0.35)',
-                                            fontSize: '0.74rem',
-                                            color: '#f59e0b',
-                                            fontWeight: 600,
-                                        }}>
-                                            <span>Menggunakan tarif historis saat input</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, roi_use_snapshot: false } }))}
-                                                style={{
-                                                    background: 'transparent',
-                                                    border: 'none',
-                                                    color: '#818cf8',
-                                                    fontWeight: 700,
-                                                    fontSize: '0.74rem',
-                                                    textDecoration: 'underline',
-                                                    cursor: 'pointer',
-                                                    padding: 0,
-                                                }}
-                                            >
-                                                Gunakan tarif terbaru
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    <div>
-                                        <label style={labelStyle}>Jenis Jahitan *</label>
-                                        <select
-                                            value={effectiveGarmentId}
-                                            onChange={(e) => setExpenseModal(m => ({
+                                <div>
+                                    <label style={labelStyle}>Kategori Biaya *</label>
+                                    <select
+                                        required
+                                        value={expenseModal.form.category}
+                                        onChange={(e) => {
+                                            const nextCat = e.target.value;
+                                            setExpenseModal(m => ({
                                                 ...m,
                                                 form: {
                                                     ...m.form,
-                                                    roi_garment_id: e.target.value,
-                                                    roi_use_snapshot: false,
+                                                    category: nextCat,
+                                                    roi_garment_id: m.form.roi_garment_id || (activeGarments[0] ? String(activeGarments[0].id) : ''),
                                                 },
-                                            }))}
-                                            style={inputStyle}
-                                        >
-                                            {activeGarments.map(g => (
-                                                <option key={g.id} value={String(g.id)}>{g.name}</option>
-                                            ))}
-                                            {selectedGarmentObj && selectedGarmentObj.is_active === 0 && (
-                                                <option value={String(selectedGarmentObj.id)}>
-                                                    {selectedGarmentObj.name} (Nonaktif)
-                                                </option>
-                                            )}
-                                        </select>
-                                    </div>
+                                            }));
+                                        }}
+                                        style={inputStyle}
+                                    >
+                                        {EXPENSE_CATEGORIES.map(c => (
+                                            <option key={c} value={c}>{c}</option>
+                                        ))}
+                                    </select>
+                                </div>
 
-                                    {roiCalc.groups.length === 0 ? (
-                                        <div style={{
-                                            padding: '0.85rem',
-                                            borderRadius: '10px',
-                                            background: 'var(--bg-secondary)',
-                                            border: '1px dashed var(--border-hover)',
-                                            textAlign: 'center',
-                                            fontSize: '0.8rem',
-                                            color: 'var(--text-secondary)',
-                                        }}>
-                                            Belum ada mesin dengan tarif lebih dari Rp 0 untuk jenis jahitan ini.
-                                            {isSuperadmin && (
-                                                <div style={{ marginTop: '0.45rem' }}>
+                                {isRoiMode && roiCalc && (
+                                    <div style={{
+                                        padding: '1rem',
+                                        borderRadius: '12px',
+                                        background: 'rgba(99, 102, 241, 0.08)',
+                                        border: '1px solid rgba(99, 102, 241, 0.3)',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '0.85rem',
+                                    }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700, fontSize: '0.86rem', color: '#818cf8' }}>
+                                                <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>precision_manufacturing</span>
+                                                Kalkulator ROI Mesin
+                                            </span>
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                                {expenseModal.mode === 'edit' && allInvestorsList.length > 0 && (
+                                                    <select
+                                                        value={expenseModal.form.roi_investor}
+                                                        onChange={(e) => setExpenseModal(m => ({
+                                                            ...m,
+                                                            form: { ...m.form, roi_investor: e.target.value, roi_use_snapshot: false },
+                                                        }))}
+                                                        style={{ ...inputStyle, width: 'auto', padding: '0.3rem 0.6rem', fontSize: '0.78rem', fontWeight: 700 }}
+                                                    >
+                                                        {allInvestorsList.map(inv => (
+                                                            <option key={inv} value={inv}>Investor: {inv}</option>
+                                                        ))}
+                                                        {expenseModal.form.roi_investor && !allInvestorsList.includes(expenseModal.form.roi_investor) && (
+                                                            <option value={expenseModal.form.roi_investor}>Investor: {expenseModal.form.roi_investor}</option>
+                                                        )}
+                                                    </select>
+                                                )}
+
+                                                {isSuperadmin && (
                                                     <button
                                                         type="button"
                                                         onClick={() => setRoiConfigModalOpen(true)}
                                                         style={{
-                                                            padding: '0.35rem 0.75rem',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '0.25rem',
+                                                            padding: '0.28rem 0.6rem',
                                                             borderRadius: '7px',
-                                                            border: '1px solid #6366f1',
-                                                            background: 'rgba(99,102,241,0.14)',
+                                                            border: '1px solid rgba(99, 102, 241, 0.45)',
+                                                            background: 'var(--bg-secondary)',
                                                             color: '#818cf8',
+                                                            fontSize: '0.74rem',
                                                             fontWeight: 700,
-                                                            fontSize: '0.76rem',
                                                             cursor: 'pointer',
                                                         }}
                                                     >
-                                                        Atur Tarif ROI
+                                                        <span className="material-icons-round" style={{ fontSize: '0.92rem' }}>tune</span>
+                                                        Atur Mesin & Tarif
                                                     </button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {useSnapshot && (
+                                            <div style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: '0.5rem',
+                                                flexWrap: 'wrap',
+                                                padding: '0.45rem 0.7rem',
+                                                borderRadius: '8px',
+                                                background: 'rgba(245, 158, 11, 0.12)',
+                                                border: '1px solid rgba(245, 158, 11, 0.35)',
+                                                fontSize: '0.74rem',
+                                                color: '#f59e0b',
+                                                fontWeight: 600,
+                                            }}>
+                                                <span>Menggunakan tarif historis saat input</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, roi_use_snapshot: false } }))}
+                                                    style={{
+                                                        background: 'transparent',
+                                                        border: 'none',
+                                                        color: '#818cf8',
+                                                        fontWeight: 700,
+                                                        fontSize: '0.74rem',
+                                                        textDecoration: 'underline',
+                                                        cursor: 'pointer',
+                                                        padding: 0,
+                                                    }}
+                                                >
+                                                    Gunakan tarif terbaru
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        <div>
+                                            <label style={labelStyle}>Jenis Jahitan *</label>
+                                            <select
+                                                value={effectiveGarmentId}
+                                                onChange={(e) => setExpenseModal(m => ({
+                                                    ...m,
+                                                    form: {
+                                                        ...m.form,
+                                                        roi_garment_id: e.target.value,
+                                                        roi_use_snapshot: false,
+                                                    },
+                                                }))}
+                                                style={inputStyle}
+                                            >
+                                                {activeGarments.map(g => (
+                                                    <option key={g.id} value={String(g.id)}>{g.name}</option>
+                                                ))}
+                                                {selectedGarmentObj && selectedGarmentObj.is_active === 0 && (
+                                                    <option value={String(selectedGarmentObj.id)}>
+                                                        {selectedGarmentObj.name} (Nonaktif)
+                                                    </option>
+                                                )}
+                                            </select>
+                                        </div>
+
+                                        {roiCalc.groups.length === 0 ? (
+                                            <div style={{
+                                                padding: '0.85rem',
+                                                borderRadius: '10px',
+                                                background: 'var(--bg-secondary)',
+                                                border: '1px dashed var(--border-hover)',
+                                                textAlign: 'center',
+                                                fontSize: '0.8rem',
+                                                color: 'var(--text-secondary)',
+                                            }}>
+                                                Belum ada mesin dengan tarif lebih dari Rp 0 untuk jenis jahitan ini.
+                                                {isSuperadmin && (
+                                                    <div style={{ marginTop: '0.45rem' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setRoiConfigModalOpen(true)}
+                                                            style={{
+                                                                padding: '0.35rem 0.75rem',
+                                                                borderRadius: '7px',
+                                                                border: '1px solid #6366f1',
+                                                                background: 'rgba(99,102,241,0.14)',
+                                                                color: '#818cf8',
+                                                                fontWeight: 700,
+                                                                fontSize: '0.76rem',
+                                                                cursor: 'pointer',
+                                                            }}
+                                                        >
+                                                            Atur Tarif ROI
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ) : roiCalc.groups.map(grp => (
+                                            <div key={grp.investor} style={{
+                                                padding: '0.75rem 0.85rem',
+                                                borderRadius: '10px',
+                                                background: 'var(--bg-secondary)',
+                                                border: '1px solid var(--border-color)',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: '0.55rem',
+                                            }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: grp.color }}>
+                                                        Transfer ke: {grp.investor} ({grp.items.length} Mesin)
+                                                    </span>
+                                                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                                                        {formatCurrency(grp.total)}
+                                                    </span>
+                                                </div>
+
+                                                {grp.items.map(mc => {
+                                                    const mKey = String(mc.machine_id);
+                                                    return (
+                                                        <div key={mKey} style={{ display: 'grid', gridTemplateColumns: '1fr 95px 1fr', alignItems: 'center', gap: '0.5rem' }}>
+                                                            <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 600 }}>
+                                                                {mc.machine_name}
+                                                                <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                                                                    {formatCurrency(mc.rate)} / pcs
+                                                                </span>
+                                                            </span>
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                placeholder="Qty"
+                                                                value={expenseModal.form.roi_qty[mKey] ?? ''}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value;
+                                                                    setExpenseModal(m => ({
+                                                                        ...m,
+                                                                        form: { ...m.form, roi_qty: { ...m.form.roi_qty, [mKey]: val } },
+                                                                    }));
+                                                                }}
+                                                                style={{ ...inputStyle, padding: '0.4rem 0.55rem', fontSize: '0.84rem', textAlign: 'right' }}
+                                                            />
+                                                            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: mc.subtotal > 0 ? '#10b981' : 'var(--text-muted)', textAlign: 'right' }}>
+                                                                = {formatCurrency(mc.subtotal)}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        ))}
+
+                                        {/* Ringkasan Total Setor */}
+                                        <div style={{
+                                            padding: '0.65rem 0.85rem',
+                                            borderRadius: '8px',
+                                            background: 'var(--bg-primary)',
+                                            border: '1px solid var(--border-color)',
+                                        }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 800, fontSize: '0.92rem' }}>
+                                                <span>Total Setor {footerInvestorsLabel}:</span>
+                                                <span style={{ color: '#818cf8' }}>
+                                                    {formatCurrency(roiCalc.grandTotal)}
+                                                </span>
+                                            </div>
+                                            {expenseModal.mode === 'add' && (
+                                                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                                                    Akan tersimpan terpisah per investor yang nominalnya lebih dari Rp 0.
                                                 </div>
                                             )}
                                         </div>
-                                    ) : roiCalc.groups.map(grp => (
-                                        <div key={grp.investor} style={{
-                                            padding: '0.75rem 0.85rem',
-                                            borderRadius: '10px',
-                                            background: 'var(--bg-secondary)',
-                                            border: '1px solid var(--border-color)',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: '0.55rem',
-                                        }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: grp.color }}>
-                                                    Transfer ke: {grp.investor} ({grp.items.length} Mesin)
-                                                </span>
-                                                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                                                    {formatCurrency(grp.total)}
-                                                </span>
-                                            </div>
 
-                                            {grp.items.map(mc => {
-                                                const mKey = String(mc.machine_id);
-                                                return (
-                                                    <div key={mKey} style={{ display: 'grid', gridTemplateColumns: '1fr 95px 1fr', alignItems: 'center', gap: '0.5rem' }}>
-                                                        <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 600 }}>
-                                                            {mc.machine_name}
-                                                            <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                                                                {formatCurrency(mc.rate)} / pcs
-                                                            </span>
-                                                        </span>
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            placeholder="Qty"
-                                                            value={expenseModal.form.roi_qty[mKey] ?? ''}
-                                                            onChange={(e) => {
-                                                                const val = e.target.value;
-                                                                setExpenseModal(m => ({
-                                                                    ...m,
-                                                                    form: { ...m.form, roi_qty: { ...m.form.roi_qty, [mKey]: val } },
-                                                                }));
+                                        {/* Status Setor */}
+                                        <div>
+                                            <label style={labelStyle}>Status Setor ke Investor *</label>
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                                                {[
+                                                    { value: 'belum', label: 'Belum Setor', icon: 'schedule', color: '#f59e0b' },
+                                                    { value: 'sudah', label: 'Sudah Setor', icon: 'check_circle', color: '#10b981' },
+                                                ].map(opt => {
+                                                    const active = expenseModal.form.setor_status === opt.value;
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={opt.value}
+                                                            onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, setor_status: opt.value } }))}
+                                                            style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                gap: '0.35rem',
+                                                                padding: '0.55rem',
+                                                                borderRadius: '8px',
+                                                                border: active ? `2px solid ${opt.color}` : '1px solid var(--border-hover)',
+                                                                background: active ? `${opt.color}1a` : 'var(--bg-primary)',
+                                                                color: active ? opt.color : 'var(--text-secondary)',
+                                                                fontWeight: 700,
+                                                                fontSize: '0.84rem',
+                                                                cursor: 'pointer',
                                                             }}
-                                                            style={{ ...inputStyle, padding: '0.4rem 0.55rem', fontSize: '0.84rem', textAlign: 'right' }}
-                                                        />
-                                                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: mc.subtotal > 0 ? '#10b981' : 'var(--text-muted)', textAlign: 'right' }}>
-                                                            = {formatCurrency(mc.subtotal)}
-                                                        </span>
-                                                    </div>
-                                                );
-                                            })}
+                                                        >
+                                                            <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>{opt.icon}</span>
+                                                            {opt.label}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
+                                                {expenseModal.form.setor_status === 'belum'
+                                                    ? 'Belum memotong saldo Bank/Cash hingga status diubah menjadi Sudah Setor.'
+                                                    : 'Langsung memotong saldo Bank atau Cash pada Card Laba Bersih.'}
+                                            </div>
                                         </div>
-                                    ))}
+                                    </div>
+                                )}
 
-                                    {/* Ringkasan Total Setor */}
-                                    <div style={{
-                                        padding: '0.65rem 0.85rem',
-                                        borderRadius: '8px',
-                                        background: 'var(--bg-primary)',
-                                        border: '1px solid var(--border-color)',
-                                    }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 800, fontSize: '0.92rem' }}>
-                                            <span>Total Setor {footerInvestorsLabel}:</span>
-                                            <span style={{ color: '#818cf8' }}>
-                                                {formatCurrency(roiCalc.grandTotal)}
-                                            </span>
-                                        </div>
-                                        {expenseModal.mode === 'add' && (
-                                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-                                                Akan tersimpan terpisah per investor yang nominalnya lebih dari Rp 0.
+                                <div>
+                                    <label style={labelStyle}>Dibayar Dari *</label>
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                                        {[
+                                            { value: 'bank', label: 'Kas Bank', icon: 'account_balance', color: '#3b82f6' },
+                                            { value: 'cash', label: 'Cash (Tunai)', icon: 'payments', color: '#10b981' },
+                                        ].map(opt => {
+                                            const active = expenseModal.form.source === opt.value;
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    key={opt.value}
+                                                    onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, source: opt.value } }))}
+                                                    style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        gap: '0.4rem',
+                                                        padding: '0.6rem',
+                                                        borderRadius: '8px',
+                                                        border: active ? `2px solid ${opt.color}` : '1px solid var(--border-hover)',
+                                                        background: active ? `${opt.color}1a` : 'var(--bg-primary)',
+                                                        color: active ? opt.color : 'var(--text-secondary)',
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer',
+                                                    }}
+                                                >
+                                                    <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>{opt.icon}</span>
+                                                    {opt.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {!isRoiMode && (
+                                    <div>
+                                        <label style={labelStyle}>Nominal (Rp) *</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            required
+                                            placeholder="Contoh: 200000"
+                                            value={expenseModal.form.amount}
+                                            onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, amount: e.target.value } }))}
+                                            style={inputStyle}
+                                        />
+                                        {Number(expenseModal.form.amount) > 0 && (
+                                            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                                                Preview: <strong>{formatCurrency(expenseModal.form.amount)}</strong>
                                             </div>
                                         )}
                                     </div>
+                                )}
 
-                                    {/* Status Setor */}
-                                    <div>
-                                        <label style={labelStyle}>Status Setor ke Investor *</label>
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
-                                            {[
-                                                { value: 'belum', label: 'Belum Setor', icon: 'schedule', color: '#f59e0b' },
-                                                { value: 'sudah', label: 'Sudah Setor', icon: 'check_circle', color: '#10b981' },
-                                            ].map(opt => {
-                                                const active = expenseModal.form.setor_status === opt.value;
-                                                return (
-                                                    <button
-                                                        type="button"
-                                                        key={opt.value}
-                                                        onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, setor_status: opt.value } }))}
-                                                        style={{
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            justifyContent: 'center',
-                                                            gap: '0.35rem',
-                                                            padding: '0.55rem',
-                                                            borderRadius: '8px',
-                                                            border: active ? `2px solid ${opt.color}` : '1px solid var(--border-hover)',
-                                                            background: active ? `${opt.color}1a` : 'var(--bg-primary)',
-                                                            color: active ? opt.color : 'var(--text-secondary)',
-                                                            fontWeight: 700,
-                                                            fontSize: '0.84rem',
-                                                            cursor: 'pointer',
-                                                        }}
-                                                    >
-                                                        <span className="material-icons-round" style={{ fontSize: '1.05rem' }}>{opt.icon}</span>
-                                                        {opt.label}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
-                                            {expenseModal.form.setor_status === 'belum'
-                                                ? 'Belum memotong saldo Bank/Cash hingga status diubah menjadi Sudah Setor.'
-                                                : 'Langsung memotong saldo Bank atau Cash pada Card Laba Bersih.'}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            <div>
-                                <label style={labelStyle}>Dibayar Dari *</label>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
-                                    {[
-                                        { value: 'bank', label: 'Kas Bank', icon: 'account_balance', color: '#3b82f6' },
-                                        { value: 'cash', label: 'Cash (Tunai)', icon: 'payments', color: '#10b981' },
-                                    ].map(opt => {
-                                        const active = expenseModal.form.source === opt.value;
-                                        return (
-                                            <button
-                                                type="button"
-                                                key={opt.value}
-                                                onClick={() => setExpenseModal(m => ({ ...m, form: { ...m.form, source: opt.value } }))}
-                                                style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    gap: '0.4rem',
-                                                    padding: '0.6rem',
-                                                    borderRadius: '8px',
-                                                    border: active ? `2px solid ${opt.color}` : '1px solid var(--border-hover)',
-                                                    background: active ? `${opt.color}1a` : 'var(--bg-primary)',
-                                                    color: active ? opt.color : 'var(--text-secondary)',
-                                                    fontWeight: 700,
-                                                    cursor: 'pointer',
-                                                }}
-                                            >
-                                                <span className="material-icons-round" style={{ fontSize: '1.1rem' }}>{opt.icon}</span>
-                                                {opt.label}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-
-                            {!isRoiMode && (
                                 <div>
-                                    <label style={labelStyle}>Nominal (Rp) *</label>
+                                    <label style={labelStyle}>{isRoiMode ? 'Catatan Tambahan (Opsional)' : 'Keterangan / Catatan'}</label>
                                     <input
-                                        type="number"
-                                        min="1"
-                                        required
-                                        placeholder="Contoh: 200000"
-                                        value={expenseModal.form.amount}
-                                        onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, amount: e.target.value } }))}
+                                        type="text"
+                                        placeholder={isRoiMode ? 'Contoh: Orderan tim SMKN 2 Klaten' : 'Contoh: Makan siang tim produksi'}
+                                        value={expenseModal.form.description}
+                                        onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, description: e.target.value } }))}
                                         style={inputStyle}
                                     />
-                                    {Number(expenseModal.form.amount) > 0 && (
-                                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-                                            Preview: <strong>{formatCurrency(expenseModal.form.amount)}</strong>
-                                        </div>
-                                    )}
                                 </div>
-                            )}
 
-                            <div>
-                                <label style={labelStyle}>{isRoiMode ? 'Catatan Tambahan (Opsional)' : 'Keterangan / Catatan'}</label>
-                                <input
-                                    type="text"
-                                    placeholder={isRoiMode ? 'Contoh: Orderan tim SMKN 2 Klaten' : 'Contoh: Makan siang tim produksi'}
-                                    value={expenseModal.form.description}
-                                    onChange={(e) => setExpenseModal(m => ({ ...m, form: { ...m.form, description: e.target.value } }))}
-                                    style={inputStyle}
-                                />
-                            </div>
-
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.4rem' }}>
-                                <button
-                                    type="button"
-                                    onClick={() => setExpenseModal(null)}
-                                    style={{ padding: '0.55rem 1rem', borderRadius: '8px', border: '1px solid var(--border-hover)', background: 'transparent', color: 'var(--text-secondary)', fontWeight: 600, cursor: 'pointer' }}
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={saving}
-                                    style={{ padding: '0.55rem 1.2rem', borderRadius: '8px', border: 'none', background: 'var(--gradient-primary)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
-                                >
-                                    {saving ? 'Menyimpan...' : (isRoiMode && expenseModal.mode === 'add' ? 'Simpan Biaya ROI' : 'Simpan Biaya')}
-                                </button>
-                            </div>
-                        </form>
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.4rem' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setExpenseModal(null)}
+                                        style={{ padding: '0.55rem 1rem', borderRadius: '8px', border: '1px solid var(--border-hover)', background: 'transparent', color: 'var(--text-secondary)', fontWeight: 600, cursor: 'pointer' }}
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={saving}
+                                        style={{ padding: '0.55rem 1.2rem', borderRadius: '8px', border: 'none', background: 'var(--gradient-primary)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                                    >
+                                        {saving ? 'Menyimpan...' : (isRoiMode && expenseModal.mode === 'add' ? 'Simpan Biaya ROI' : 'Simpan Biaya')}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
-                </div>
                 );
             })()}
 

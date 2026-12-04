@@ -117,6 +117,12 @@ export async function DELETE(request) {
         if (!existing) {
             return NextResponse.json({ error: 'Riwayat tidak ditemukan.' }, { status: 404 });
         }
+        if (existing.type === 'bazaar_income') {
+            return NextResponse.json(
+                { error: 'Riwayat pemasukan dari Bazaar & Event terkunci agar saldo tetap sinkron.' },
+                { status: 400 }
+            );
+        }
 
         db.prepare('DELETE FROM expense_transfers WHERE id = ?').run(id);
         return NextResponse.json({ success: true, deletedId: id });

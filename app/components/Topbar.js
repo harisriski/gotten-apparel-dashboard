@@ -11,6 +11,7 @@ const pageTitles = {
     production: { title: 'Work Order', subtitle: 'Kelola lembar SPK produksi, spesifikasi, jadwal timeline, dan cetak dokumen lapangan.' },
     inventory: { title: 'Inventaris', subtitle: 'Kelola stok bahan baku dan produk jadi.' },
     trash: { title: 'Tempat Sampah', subtitle: 'Kelola pesanan yang terhapus sementara. Anda dapat memulihkan (restore) atau menghapus permanen.' },
+    bazaar: { title: 'Bazaar & Event', subtitle: 'Kelola stok bazaar, penjualan harian, pengeluaran event, dan setoran hasil ke Cash / Bank.' },
 };
 
 export default function Topbar({ activePage, onMenuToggle, onSearch }) {
