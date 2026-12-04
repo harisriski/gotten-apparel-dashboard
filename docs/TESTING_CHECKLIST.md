@@ -1,6 +1,6 @@
 # Checklist Pengujian Sistem (QA / UAT) — Gotten Apparel
 
-Dokumen ini berisi daftar skenario pengujian *End-to-End* untuk memverifikasi seluruh fitur aplikasi **Gotten Apparel** (halaman publik, autentikasi/RBAC, produksi, keuangan, biaya ROI mesin, inventaris, pelanggan, dan tempat sampah).
+Dokumen ini berisi daftar skenario pengujian *End-to-End* untuk memverifikasi seluruh fitur aplikasi **Gotten Apparel** (halaman publik, autentikasi/RBAC, produksi, keuangan, biaya ROI mesin, inventaris, pelanggan, tempat sampah, export laporan `.xlsx`/`.pdf`, serta modul Bazaar & Event).
 
 ## Informasi Pengujian
 - **Tanggal Uji:** `____-__-__`
@@ -40,13 +40,13 @@ Dokumen ini berisi daftar skenario pengujian *End-to-End* untuk memverifikasi se
   - **Langkah:** Coba login dengan password salah → lalu login benar sebagai `admin` → klik Logout.
   - **Hasil yang Diharapkan:** Password salah menampilkan pesan error. Login benar masuk ke `/dashboard`. Logout menghapus sesi dan kembali ke `/login`.
 - [ ] **AUTH-03 — Matriks Izin Role `Staff`**
-  - **Langkah:** Login sebagai `staff`. Buka semua menu: Pesanan, Work Order, Arus Kas, Biaya, Pelanggan, Inventaris, Tempat Sampah.
+  - **Langkah:** Login sebagai `staff`. Buka semua menu: Ringkasan, Pesanan, Pelanggan, Work Order, Inventaris, Arus Kas, Biaya, Tempat Sampah, dan Bazaar & Event.
   - **Hasil yang Diharapkan:**
-    - **Boleh:** Ubah dropdown *Status* Pesanan, Edit & Cetak Work Order, **CRUD penuh** di menu Inventaris.
-    - **Terbatas (*Read-Only*):** Tidak ada tombol Tambah/Edit/Hapus di Pesanan (selain status), Arus Kas, Biaya (termasuk *Atur ROI* & *Tandai Sudah Setor*), Pelanggan, dan Tempat Sampah.
+    - **Boleh:** Ubah dropdown *Status* Pesanan, Edit & Cetak Work Order, **CRUD penuh** di menu Inventaris, serta **CRUD barang, penjualan (`+ Laku`), & pengeluaran event** di menu Bazaar & Event selama status event `Aktif`.
+    - **Terbatas (*Read-Only*):** Tidak ada tombol **`Export ▾`** di menu mana pun; tidak ada tombol Tambah/Edit/Hapus di Pesanan (selain status), Arus Kas, Biaya (termasuk *Atur ROI* & *Tandai Sudah Setor*), Pelanggan, Tempat Sampah, maupun tombol *Buat/Edit/Hapus/Selesaikan/Buka Kembali Event* di Bazaar & Event.
 - [ ] **AUTH-04 — Proteksi API terhadap Role `Staff`**
-  - **Langkah:** Saat login sebagai `staff`, coba kirim request `POST /api/expenses/roi-config` atau `DELETE /api/expenses` (via DevTools/console).
-  - **Hasil yang Diharapkan:** Backend menolak dengan HTTP **`403 Forbidden`**.
+  - **Langkah:** Saat login sebagai `staff`, coba kirim request `POST /api/expenses/roi-config`, `DELETE /api/expenses`, `GET /api/export/executive?format=xlsx`, atau `POST /api/bazaar` (via DevTools/console).
+  - **Hasil yang Diharapkan:** Backend menolak seluruh request tersebut dengan HTTP **`403 Forbidden`**.
 - [ ] **AUTH-05 — Ganti Password via CLI**
   - **Langkah:** Jalankan `node scripts/change-password.mjs --list`.
   - **Hasil yang Diharapkan:** Menampilkan daftar user (`admin`, `staff`) beserta role masing-masing tanpa error.
@@ -188,11 +188,67 @@ Dokumen ini berisi daftar skenario pengujian *End-to-End* untuk memverifikasi se
 
 ---
 
-## 9. Pengujian Lintas Sistem (*Cross-Cutting*)
+## 9. Fitur Export Laporan (`.xlsx` & `.pdf` — Khusus Superadmin)
 
-- [ ] **SYS-01 — Konsistensi Pagination di Semua 8 Daftar**
-  - **Langkah:** Cek opsi `25 / 50 / 100 / Semua` & auto-reset ke Halaman 1 saat filter/search diubah di: Pesanan, Work Order, Arus Kas (Transaksi & Laba/Rugi), Biaya, Pelanggan, Inventaris, dan Tempat Sampah.
-  - **Hasil yang Diharapkan:** Semua 8 daftar memakai tampilan pagination yang seragam dan selalu reset ke Halaman 1 saat filter diubah.
+- [ ] **XPT-01 — Proteksi UI & API Export Khusus Superadmin**
+  - **Langkah:** Login sebagai `staff` → periksa menu Ringkasan, Arus Kas, Pesanan, Pelanggan, dan Work Order; coba akses langsung `/api/export/orders?format=xlsx` atau `/api/export/finance?format=json` tanpa login & sebagai `staff`.
+  - **Hasil yang Diharapkan:** Tombol **`Export ▾`** tidak tampil untuk `staff`. Request tanpa login ditolak **`401`**, dan request `staff` ditolak **`403`** pada seluruh 5 endpoint `/api/export/*`.
+- [ ] **XPT-02 — Laporan Rekap Eksekutif All-in-One (Menu Ringkasan)**
+  - **Langkah:** Login `admin` → buka **Ringkasan** → pilih filter Tahun & Bulan tertentu → klik **`Export ▾`** → unduh **Excel (`.xlsx`)** dan **PDF (`.pdf`)**.
+  - **Hasil yang Diharapkan:**
+    - File `.xlsx` terbuka rapi di Excel dengan **5 sheet**: `Ringkasan Eksekutif` (Blok A Kinerja Periode + Rincian HPP & Biaya + Blok B Saldo Bank/Cash, Piutang & ROI Investor), `Laba Rugi Pesanan`, `Arus Kas`, `Biaya & ROI`, dan `Daftar Pesanan` (seluruh nominal berformat Rupiah & terfilter periode).
+    - File `.pdf` (A4 Portrait) tampil ringkas (1–3 halaman siap WA/cetak) dengan kop logo Gotten, 4 kartu KPI, Blok A & Blok B, daftar pesanan *Belum Lunas / Macet*, dan area tanda tangan (*Disiapkan oleh* & *Owner Gotten Indonesia*).
+- [ ] **XPT-03 — Export Arus Kas & Laba/Rugi Pesanan (Menu Arus Kas)**
+  - **Langkah:** Di **Arus Kas**, pasang filter Tahun/Bulan + Pencarian (`"Jahit"` atau tab `DP / Cicilan`) → uji **Export Excel (`.xlsx`)** → lalu uji **Export PDF (`.pdf`)** saat berada di tab Transaksi *dan* saat berada di tab **Laba/Rugi Pesanan**.
+  - **Hasil yang Diharapkan:** File `.xlsx` menghasilkan **2 sheet** sekaligus (`Transaksi Arus Kas` lengkap dengan kolom `Detail Jahit` Eksternal/Internal + `Laba Rugi Pesanan`) dengan seluruh baris terfilter tanpa terpotong pagination `25` baris. PDF mengikuti tab aktif (Landscape A4).
+- [ ] **XPT-04 — Export Daftar Pesanan & Piutang (Menu Pesanan)**
+  - **Langkah:** Di **Pesanan**, pilih filter Status Pembayaran (`Belum Lunas` atau `Diikhlaskan`) → klik **`Export ▾`** → unduh `.xlsx` dan `.pdf`.
+  - **Hasil yang Diharapkan:** Hanya pesanan sesuai filter yang ter-export, lengkap dengan kolom `Total Harga`, `DP`, `Pelunasan`, `Sudah Bayar`, `Sisa Tagihan`, `Diikhlaskan`, serta baris `TOTAL` di bawah tabel.
+- [ ] **XPT-05 — Export Database & Peringkat Pelanggan (Menu Pelanggan)**
+  - **Langkah:** Di **Pelanggan**, pilih periode & urutan (`Total Belanja` / `Total Qty` / `Frekuensi Order`) → klik **`Export ▾`** → unduh `.xlsx` dan `.pdf`.
+  - **Hasil yang Diharapkan:** Urutan Rank `#1, #2, ...`, kontak HP/WA, total qty, total belanja, dan rata-rata nilai order 100% cocok dengan leaderboard di layar.
+- [ ] **XPT-06 — Export Rekap Work Order / Produksi (Menu Work Order)**
+  - **Langkah:** Di **Work Order**, pasang filter tanggal/pencarian → klik **`Export ▾`** → unduh `.xlsx` dan `.pdf`.
+  - **Hasil yang Diharapkan:** Berisi rekap tabel SPK (`No. WO`, `ID Pesanan`, `Tgl Masuk`, `Target Keluar`, `Nama Project/Tim`, `Pelanggan`, `Bahan`, `Stel Celana / Baju Saja`, `Qty`, `Status`) **tanpa gambar desain** dan menampilkan total pcs di bagian bawah.
+
+---
+
+## 10. Menu Bazaar & Event (`Bazaar & Event`)
+
+- [ ] **BAZ-01 — Posisi Section Sidebar & Hak Akses Event**
+  - **Langkah:** Login sebagai `admin` dan `staff`, lalu cek sidebar paling bawah. Coba buat event baru dari akun `admin` (`Bazaar Ramadhan 2026`, tanggal mulai/selesai, lokasi), lalu cek tampilan di akun `staff`.
+  - **Hasil yang Diharapkan:** Muncul section baru **`Bazaar & Event`** di paling bawah sidebar. `admin` dapat membuat event; `staff` hanya melihat daftar/detail event tanpa tombol `+ Buat Event Baru`, `Edit Info Event`, `Hapus`, maupun `Selesaikan Event`.
+- [ ] **BAZ-02 — Input Stok Awal & Kalkulasi Potensi Omzet (`Staff` & `Superadmin`)**
+  - **Langkah:** Di event berstatus `Aktif`, login sebagai `staff` → buka tab **Stok & Barang** → klik **`+ Tambah Barang`**: masukkan `Kaos Gotten` (`Stok Awal: 5`, `Harga Jual: 75.000`) dan `Celana` (`Stok Awal: 5`, `Harga Jual: 20.000`).
+  - **Hasil yang Diharapkan:** Potensi Omzet otomatis terhitung (`Rp 375.000` dan `Rp 100.000`), total Potensi di KPI atas menjadi `Rp 475.000`, dan stok awal `10 pcs` tampil rapi. Coba edit stok awal lebih kecil dari qty terjual nantinya harus ditolak.
+- [ ] **BAZ-03 — Catat Penjualan Harian (`+ Laku`) & Pengaman Oversell**
+  - **Langkah:** Klik **`+ Laku`** di baris `Kaos Gotten` → isi Qty `1`, metode **`Transfer / QRIS`**, simpan. Lalu coba klik **`+ Laku`** lagi pada `Kaos Gotten` dengan Qty `5` (melebihi sisa `4 pcs`).
+  - **Hasil yang Diharapkan:** Penjualan `1 pcs` berhasil disimpan; baris `Kaos Gotten` otomatis ter-update menjadi `Terjual: 1 pcs`, `Sisa: 4 pcs`, `Omzet Masuk: Rp 75.000`. Percobaan jual `5 pcs` (> sisa) ditolak backend (`400`) dengan pesan error yang jelas.
+- [ ] **BAZ-04 — Tab Rekap Harian, Edit/Hapus Penjualan & Pengeluaran Event**
+  - **Langkah:** Di tab **Pengeluaran Event**, `staff` catat pengeluaran `Plastik & Hanger` `Rp 15.000` (Cash). Buka tab **Rekap Harian & Riwayat** → klik baris tanggal hari tersebut → coba **Edit** & **Hapus** catatan penjualan.
+  - **Hasil yang Diharapkan:** Hasil Bersih Event terhitung `Rp 75.000 − Rp 15.000 = Rp 60.000`. Klik tanggal memfilter riwayat transaksi hari itu. Menghapus/mengedit catatan laku langsung mengembalikan/menyesuaikan stok `Sisa` dan KPI hasil bersih.
+- [ ] **BAZ-05 — Selesaikan Event Mode "Tutup Di Luar Kas"**
+  - **Langkah:** Login `admin` → klik **Selesaikan Event** → pilih **`Tutup Di Luar Kas`** → isi catatan (`"Dipakai untuk THR / disimpan terpisah"`). Cek akses `staff` setelah ditutup & cek saldo di menu **Biaya**.
+  - **Hasil yang Diharapkan:** Status event menjadi `Selesai • Di Luar Kas`; seluruh aksi tambah/edit/hapus barang, `+ Laku`, dan pengeluaran untuk `staff` **terkunci**; saldo Bank & Cash di menu **Biaya** **tidak berubah**.
+- [ ] **BAZ-06 — Setor ke Saldo Cash / Bank & Isolasi Arus Kas**
+  - **Langkah:** Pada event yang sama (atau event aktif lainnya), klik **Edit Setoran** / **Selesaikan Event** → pilih **`Masuk Saldo Cash / Bank`** → bagi misal `Cash: Rp 20.000` dan `Bank: Rp 40.000` (total ≤ Hasil Bersih `Rp 60.000`) → Simpan. Cek menu **Biaya**, **Arus Kas**, dan **Export Ringkasan Eksekutif**.
+  - **Hasil yang Diharapkan:**
+    - Saldo Cash di menu **Biaya** bertambah `Rp 20.000`, Saldo Bank bertambah `Rp 40.000`, dan muncul entri berbadge hijau **`Bazaar / Event`** (`Terkunci`) di *Riwayat Alokasi Laba & Pindah Dana* (tidak bisa dihapus langsung dari menu Biaya).
+    - **Arus Kas** produksi & `Laba Belum Dialokasikan` **tidak ikut berubah**. Saldo Bank/Cash di PDF/Excel Laporan Eksekutif tetap cocok 100% dengan menu Biaya.
+- [ ] **BAZ-07 — Superadmin: Edit Info, Edit Setoran & "Buka Kembali Event"**
+  - **Langkah:** Pada event berstatus `Selesai • Masuk Kas`: (a) Edit nama event & cek keterangan di riwayat menu Biaya; (b) klik **Edit Setoran** dan ubah pembagian Cash/Bank; (c) klik **Buka Kembali Event** → konfirmasi → cek saldo menu Biaya & coba `staff` tambah penjualan baru.
+  - **Hasil yang Diharapkan:** (a) Nama baru otomatis tersinkron ke catatan riwayat di menu Biaya; (b) Edit Setoran otomatis memperbarui saldo Cash/Bank di Biaya; (c) **Buka Kembali Event** menghapus entri transfer di Biaya, mengembalikan saldo ke titik sebelum setor, status kembali **`Aktif`**, dan `staff` bisa input penjualan lagi.
+- [ ] **BAZ-08 — Hapus Event yang Sudah Disetor & Sinkronisasi Saldo**
+  - **Langkah:** Setor ulang event (`Masuk Saldo Cash / Bank`), pastikan saldo Biaya bertambah, lalu klik **Hapus** pada event tersebut (konfirmasi peringatan di dialog). Cek ulang menu **Biaya**.
+  - **Hasil yang Diharapkan:** Event terhapus **dan** entri `Bazaar / Event` di riwayat menu Biaya otomatis ikut terhapus sehingga saldo Bank & Cash kembali ke nilai semula.
+
+---
+
+## 11. Pengujian Lintas Sistem (*Cross-Cutting*)
+
+- [ ] **SYS-01 — Konsistensi Pagination di Semua Daftar**
+  - **Langkah:** Cek opsi `25 / 50 / 100 / Semua` & auto-reset ke Halaman 1 saat filter/search diubah di: Pesanan, Work Order, Arus Kas (Transaksi & Laba/Rugi), Biaya, Pelanggan, Inventaris, Tempat Sampah, dan Bazaar & Event (Barang, Riwayat Laku, Pengeluaran).
+  - **Hasil yang Diharapkan:** Semua daftar memakai tampilan pagination yang seragam dan selalu reset ke Halaman 1 saat filter diubah.
 - [ ] **SYS-02 — Custom Dialog & Tema Gelap/Terang**
   - **Langkah:** Uji aksi hapus/konfirmasi di berbagai menu & toggle Dark/Light Mode.
   - **Hasil yang Diharapkan:** Tidak ada popup `window.confirm()` / `window.alert()` bawaan browser; seluruh teks, tabel, badge, dan modal terbaca jelas di mode gelap maupun terang.
@@ -201,7 +257,7 @@ Dokumen ini berisi daftar skenario pengujian *End-to-End* untuk memverifikasi se
   - **Hasil yang Diharapkan:** Sidebar collapse menjadi drawer, tabel bisa di-scroll horizontal tanpa merusak layout halaman, modal tidak terpotong layar.
 - [ ] **SYS-04 — Persistensi Data SQLite**
   - **Langkah:** Hentikan server lalu jalankan ulang (`npm run dev` / `pm2 restart`). Refresh dashboard.
-  - **Hasil yang Diharapkan:** Semua data Pesanan, SPK, Arus Kas, Biaya, Konfigurasi ROI, dan Inventaris tetap utuh dan tidak ter-seed ulang/duplikat.
+  - **Hasil yang Diharapkan:** Semua data Pesanan, SPK, Arus Kas, Biaya, Konfigurasi ROI, Inventaris, dan Bazaar & Event (beserta sinkronisasi transfer saldonya) tetap utuh dan tidak ter-seed ulang/duplikat.
 
 ---
 
